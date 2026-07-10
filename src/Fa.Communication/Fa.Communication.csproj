@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <RootNamespace>Fa.Communication</RootNamespace>
+    <AssemblyName>Fa.Communication</AssemblyName>
+    <!-- One.sln が参照する統合ファサード。これ1つで設定読込〜Master/Slave生成まで完結。 -->
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Fa.Communication.Abstractions\Fa.Communication.Abstractions.csproj" />
+    <ProjectReference Include="..\Fa.Communication.Configuration\Fa.Communication.Configuration.csproj" />
+    <ProjectReference Include="..\Fa.Communication.Modbus\Fa.Communication.Modbus.csproj" />
+  </ItemGroup>
+
+</Project>

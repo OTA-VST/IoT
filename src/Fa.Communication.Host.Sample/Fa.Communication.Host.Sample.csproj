@@ -16,9 +16,9 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- One.sln と同様、ファサード(+型定義のAbstractions)だけを参照すれば足りる。 -->
+    <ProjectReference Include="..\Fa.Communication\Fa.Communication.csproj" />
     <ProjectReference Include="..\Fa.Communication.Abstractions\Fa.Communication.Abstractions.csproj" />
-    <ProjectReference Include="..\Fa.Communication.Configuration\Fa.Communication.Configuration.csproj" />
-    <ProjectReference Include="..\Fa.Communication.Modbus\Fa.Communication.Modbus.csproj" />
   </ItemGroup>
 
 </Project>

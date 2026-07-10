@@ -2,9 +2,8 @@ using System;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using Fa.Communication;
 using Fa.Communication.Abstractions;
-using Fa.Communication.Configuration;
-using Fa.Communication.Modbus;
 
 namespace Fa.Communication.Host.Sample
 {
@@ -19,9 +18,9 @@ namespace Fa.Communication.Host.Sample
         {
             Console.OutputEncoding = System.Text.Encoding.UTF8;
 
-            // 1) 設定ファイルから読み込み
+            // 1) 設定ファイルから読み込み（ファサード経由）
             string configPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "device-config.json");
-            DeviceConfig config = DeviceConfigLoader.Load(configPath);
+            DeviceConfig config = ModbusAdapters.LoadConfig(configPath);
 
             Console.WriteLine("=== Fa.Communication デモ (Phase 4: 設定/通知) ===");
             Console.WriteLine($"設定: {config.Host}:{config.Port} UnitId={config.UnitId} PollInterval={config.PollInterval.TotalMilliseconds:0}ms タグ数={config.Tags.Count}");
@@ -29,9 +28,9 @@ namespace Fa.Communication.Host.Sample
                 Console.WriteLine($"  - {t.TagId}: {t.ObjectType}[{t.Address}] {t.ValueType} x{t.Scale} deadband={t.Deadband} ({t.Access})");
             Console.WriteLine();
 
-            // 2) スレーブ（疑似機器）を起動し初期値を公開
-            using (var slave = new ModbusSlaveAdapter(config))
-            using (var master = new ModbusMasterAdapter(config, new NModbusTcpMasterChannel(config.Host, config.Port, config.Timeout)))
+            // 2) スレーブ（疑似機器）とマスタをファサードから生成
+            using (IFieldDeviceServer slave = ModbusAdapters.CreateSlave(config))
+            using (IFieldDeviceAdapter master = ModbusAdapters.CreateMaster(config))
             {
                 await slave.StartAsync(CancellationToken.None);
                 slave.SetTagValue("Temperature", 20.0);
