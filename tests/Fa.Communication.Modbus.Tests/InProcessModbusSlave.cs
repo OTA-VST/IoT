@@ -23,7 +23,7 @@ namespace Fa.Communication.Modbus.Tests
 
         public InProcessModbusSlave(byte unitId = 1)
         {
-            Port = GetFreeTcpPort();
+            Port = TestNet.GetFreeTcpPort();
             _listener = new TcpListener(IPAddress.Loopback, Port);
             _listener.Start();
 
@@ -34,15 +34,6 @@ namespace Fa.Communication.Modbus.Tests
             network.AddSlave(slave);
 
             _listenTask = network.ListenAsync(_cts.Token);
-        }
-
-        private static int GetFreeTcpPort()
-        {
-            var l = new TcpListener(IPAddress.Loopback, 0);
-            l.Start();
-            int port = ((IPEndPoint)l.LocalEndpoint).Port;
-            l.Stop();
-            return port;
         }
 
         public void Dispose()
