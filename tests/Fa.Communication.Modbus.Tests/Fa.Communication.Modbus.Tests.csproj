@@ -16,6 +16,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Fa.Communication.Abstractions\Fa.Communication.Abstractions.csproj" />
+    <ProjectReference Include="..\..\src\Fa.Communication.Configuration\Fa.Communication.Configuration.csproj" />
     <ProjectReference Include="..\..\src\Fa.Communication.Modbus\Fa.Communication.Modbus.csproj" />
   </ItemGroup>
 

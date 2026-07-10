@@ -1,43 +1,67 @@
 using System;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
 using Fa.Communication.Abstractions;
+using Fa.Communication.Configuration;
+using Fa.Communication.Modbus;
 
 namespace Fa.Communication.Host.Sample
 {
     /// <summary>
-    /// 組込前の動作確認用ホスト。
-    /// Phase 5 で <see cref="IFieldDeviceAdapter"/> の実装を配線して一連の動作を実演する。
-    /// 現時点(Phase 1)は Abstractions の骨格確認のみ。
+    /// 動作確認用ホスト（Phase 4）。
+    /// 設定ファイルから <see cref="DeviceConfig"/> を読み込み、in-process スレーブと
+    /// マスタをループバック接続して、不感帯付きの変化通知を実演する。
     /// </summary>
     internal static class Program
     {
-        private static void Main()
+        private static async Task Main()
         {
             Console.OutputEncoding = System.Text.Encoding.UTF8;
 
-            // Phase 1: 設定モデルが組み立てられることの確認（配線は Phase 5）。
-            var config = new DeviceConfig
-            {
-                Host = "127.0.0.1",
-                Port = 5502,
-                UnitId = 1,
-            };
-            config.Tags.Add(new TagDefinition
-            {
-                TagId = "Temperature",
-                ObjectType = ModbusObjectType.HoldingRegister,
-                Address = 0,
-                ValueType = ModbusValueType.Int16,
-                Scale = 0.1,
-                Access = TagAccess.ReadOnly,
-            });
+            // 1) 設定ファイルから読み込み
+            string configPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "device-config.json");
+            DeviceConfig config = DeviceConfigLoader.Load(configPath);
 
-            Console.WriteLine("Fa.Communication Host (skeleton / Phase 1)");
-            Console.WriteLine($"  Target : {config.Host}:{config.Port} UnitId={config.UnitId}");
-            Console.WriteLine($"  Tags   : {config.Tags.Count}");
-            foreach (var tag in config.Tags)
+            Console.WriteLine("=== Fa.Communication デモ (Phase 4: 設定/通知) ===");
+            Console.WriteLine($"設定: {config.Host}:{config.Port} UnitId={config.UnitId} PollInterval={config.PollInterval.TotalMilliseconds:0}ms タグ数={config.Tags.Count}");
+            foreach (var t in config.Tags)
+                Console.WriteLine($"  - {t.TagId}: {t.ObjectType}[{t.Address}] {t.ValueType} x{t.Scale} deadband={t.Deadband} ({t.Access})");
+            Console.WriteLine();
+
+            // 2) スレーブ（疑似機器）を起動し初期値を公開
+            using (var slave = new ModbusSlaveAdapter(config))
+            using (var master = new ModbusMasterAdapter(config, new NModbusTcpMasterChannel(config.Host, config.Port, config.Timeout)))
             {
-                Console.WriteLine($"    - {tag.TagId}: {tag.ObjectType}[{tag.Address}] {tag.ValueType} x{tag.Scale} ({tag.RegisterCount} reg)");
+                await slave.StartAsync(CancellationToken.None);
+                slave.SetTagValue("Temperature", 20.0);
+                slave.SetTagValue("Running", false);
+
+                // 3) マスタ側で変化通知を購読
+                master.TagValueChanged += (s, e) =>
+                    Console.WriteLine($"[通知] {e.Value.TagId} = {e.Value.Value}  ({e.Value.TimestampUtc:HH:mm:ss.fff})");
+
+                await master.StartAsync(CancellationToken.None);
+                await Task.Delay(300); // 初期値の通知
+
+                Console.WriteLine("-- 微小変化 (20.0→20.1, 不感帯0.2以下 → 通知されない) --");
+                slave.SetTagValue("Temperature", 20.1);
+                await Task.Delay(400);
+
+                Console.WriteLine("-- 有意変化 (20.1→25.0 → 通知される) --");
+                slave.SetTagValue("Temperature", 25.0);
+                await Task.Delay(400);
+
+                Console.WriteLine("-- コイル変化 (false→true → 通知される) --");
+                slave.SetTagValue("Running", true);
+                await Task.Delay(400);
+
+                await master.StopAsync();
+                await slave.StopAsync();
             }
+
+            Console.WriteLine();
+            Console.WriteLine("完了");
         }
     }
 }

@@ -10,7 +10,14 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <None Update="device-config.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Fa.Communication.Abstractions\Fa.Communication.Abstractions.csproj" />
+    <ProjectReference Include="..\Fa.Communication.Configuration\Fa.Communication.Configuration.csproj" />
     <ProjectReference Include="..\Fa.Communication.Modbus\Fa.Communication.Modbus.csproj" />
   </ItemGroup>
 

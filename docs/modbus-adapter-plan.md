@@ -57,6 +57,7 @@ IoT/
 ├─ src/
 │  ├─ Fa.Communication.Abstractions/   … 依存ゼロのコア(I/F・データモデル)
 │  ├─ Fa.Communication.Modbus/         … NModbusベースのMaster/Slave実装
+│  ├─ Fa.Communication.Configuration/  … 設定ファイル(JSON)読込
 │  └─ Fa.Communication.Host.Sample/    … 動作確認用コンソール(組込前の検証)
 ├─ tests/
 │  └─ Fa.Communication.Modbus.Tests/   … Master↔Slaveループバック統合テスト
@@ -103,8 +104,8 @@ IoT/
 | **1. 基盤** | ソリューション/3プロジェクト作成、Abstractions層のI/F・データモデル確定 | ビルド通過・I/Fレビュー完了 | ✅ 完了 (`Fa.Communication.sln`, ビルド成功/テスト8件PASS) |
 | **2. Master** | 接続管理・自動再接続・ポーリングスケジューラ・レジスタ→タグ変換 | 疑似Slave相手に周期収集 | ✅ 完了 (`TagCodec`/`ModbusMasterAdapter`, テスト20件PASS) |
 | **3. Slave** | データストア・要求応答・タグ→レジスタ反映 | Masterツールから読書き可 | ✅ 完了 (`IFieldDeviceServer`/`ModbusSlaveAdapter`, テスト24件PASS) |
-| **4. 設定/通知** | デバイス設定・レジスタマップ定義、値変化イベント/購読 | 設定ファイルから起動・変化通知 | 次はここ |
-| **5. 統合ファサード** | One.sln が呼ぶ薄いFacade、サンプルホストで実演 | サンプルで一連の動作確認 |
+| **4. 設定/通知** | デバイス設定・レジスタマップ定義、値変化イベント/購読 | 設定ファイルから起動・変化通知 | ✅ 完了 (`Fa.Communication.Configuration`/不感帯, テスト34件PASS) |
+| **5. 統合ファサード** | One.sln が呼ぶ薄いFacade、サンプルホストで実演 | サンプルで一連の動作確認 | 次はここ |
 | **6. テスト/文書** | ループバック統合テスト、（可能なら）実機接続、README | テストグリーン・手順書 |
 | **7. One.sln組込** | csproj参照追加手順・利用例 | 組込ガイド完成 |
 

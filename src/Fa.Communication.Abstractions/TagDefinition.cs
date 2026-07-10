@@ -32,6 +32,12 @@ namespace Fa.Communication.Abstractions
         /// <summary>アクセス種別。</summary>
         public TagAccess Access { get; set; } = TagAccess.ReadOnly;
 
+        /// <summary>
+        /// 数値タグの不感帯。前回通知値との差の絶対値がこの値以下なら変化とみなさず通知しない。
+        /// 0（既定）で任意の変化を通知する。
+        /// </summary>
+        public double Deadband { get; set; } = 0.0;
+
         /// <summary>このタグが占有するレジスタ数（ビット領域は 1）。</summary>
         public ushort RegisterCount
         {

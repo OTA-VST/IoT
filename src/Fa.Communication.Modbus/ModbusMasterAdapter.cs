@@ -135,10 +135,13 @@ namespace Fa.Communication.Modbus
 
         private void RaiseIfChanged(TagValue value)
         {
-            bool changed = !_lastValues.TryGetValue(value.TagId, out var prev) || !Equals(prev, value.Value);
+            bool hasPrev = _lastValues.TryGetValue(value.TagId, out var prev);
+            if (!ChangeDetector.IsSignificant(_tags[value.TagId], prev, value.Value, hasPrev))
+                return;
+
+            // 通知したときだけ基準値を更新する（不感帯の基準は「前回通知値」）。
             _lastValues[value.TagId] = value.Value;
-            if (changed)
-                TagValueChanged?.Invoke(this, new TagValueChangedEventArgs(value));
+            TagValueChanged?.Invoke(this, new TagValueChangedEventArgs(value));
         }
 
         // ==================== コア I/O ====================
