@@ -81,6 +81,9 @@ namespace Fa.Communication.Modbus
                 return;
 
             _cts.Cancel();
+
+            // リスナー停止だけでは確立済みの接続が残るため、ネットワークを破棄して接続を切る。
+            try { _network?.Dispose(); } catch (Exception ex) { _log.Log(AdapterLogLevel.Debug, "network破棄時に例外", ex); }
             try { _listener.Stop(); } catch (Exception ex) { _log.Log(AdapterLogLevel.Debug, "listener停止時に例外", ex); }
             try
             {
@@ -92,6 +95,7 @@ namespace Fa.Communication.Modbus
 
             _running = false;
             _listenTask = null;
+            _network = null;
             _cts.Dispose();
             _cts = null;
         }
