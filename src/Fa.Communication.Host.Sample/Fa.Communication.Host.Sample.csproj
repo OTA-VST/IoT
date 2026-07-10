@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <RootNamespace>Fa.Communication.Host.Sample</RootNamespace>
+    <AssemblyName>Fa.Communication.Host.Sample</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Fa.Communication.Abstractions\Fa.Communication.Abstractions.csproj" />
+    <ProjectReference Include="..\Fa.Communication.Modbus\Fa.Communication.Modbus.csproj" />
+  </ItemGroup>
+
+</Project>

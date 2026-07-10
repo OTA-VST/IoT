@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <RootNamespace>Fa.Communication.Abstractions</RootNamespace>
+    <AssemblyName>Fa.Communication.Abstractions</AssemblyName>
+    <!-- One.sln が参照する唯一の層。外部依存を持たないこと。 -->
+  </PropertyGroup>
+
+</Project>
