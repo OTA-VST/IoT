@@ -10,3 +10,7 @@ obj/
 # NuGet
 *.nupkg
 packages/
+
+# NiFi ランタイム出力（PutFile の生成物）。.gitkeep は残す。
+infra/nifi/out/*
+!infra/nifi/out/.gitkeep

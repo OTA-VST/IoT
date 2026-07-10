@@ -1,0 +1,30 @@
+# ローカル検証用スタック: MQTT ブローカ(Mosquitto) + Apache NiFi
+#   起動: docker compose up -d
+#   停止: docker compose down            （データ破棄まで: down -v）
+#
+# データの流れ:
+#   .NET ブリッジ → (host:1883) → Mosquitto → NiFi ConsumeMQTT → PutFile → ./nifi/out
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: fa-mosquitto
+    ports:
+      - "1883:1883"      # MQTT（ホストの .NET ブリッジが接続）
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+    restart: unless-stopped
+
+  nifi:
+    image: apache/nifi:2.0.0
+    container_name: fa-nifi
+    ports:
+      - "8443:8443"      # NiFi Web UI (HTTPS)
+    environment:
+      # 単一ユーザ認証（検証用）。パスワードは 12 文字以上必須。
+      - SINGLE_USER_CREDENTIALS_USERNAME=admin
+      - SINGLE_USER_CREDENTIALS_PASSWORD=faNiFiLocal2026!
+      - NIFI_WEB_HTTPS_PORT=8443
+    volumes:
+      # PutFile の出力先。ホスト側 ./nifi/out で JSON を目視確認する。
+      - ./nifi/out:/opt/nifi/out
+    restart: unless-stopped

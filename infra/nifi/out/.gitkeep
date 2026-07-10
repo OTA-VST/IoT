@@ -1,0 +1,2 @@
+# NiFi の PutFile 出力先（コンテナの /opt/nifi/out にマウント）。
+# 実行時に JSON ファイルがここへ出力される。生成物はコミット対象外（.gitignore 参照）。

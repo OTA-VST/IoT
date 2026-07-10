@@ -114,7 +114,33 @@ dotnet run --project src/Fa.Communication.Host.Sample
 2. 利用側プロジェクトから `Fa.Communication` と `Fa.Communication.Abstractions` を参照。
 3. 上記クイックスタートのとおり `ModbusAdapters` から生成して利用。
 
+## AI データ基盤への拡張（Apache NiFi 連携）
+
+本アダプタが収集したタグ値を、AI データ基盤へ流し込むための取込層を追加しています。
+全体像は `PLC・カメラ → Modbus → NiFi → Kafka → AI → Spark → PostgreSQL → Superset → HTTP`。
+その**最初の1区間**（Modbus → MQTT → NiFi → ファイル出力）が動きます。
+
+```
+Fa.Communication(Master) ─▶ MqttTagPublisher ─MQTT─▶ Mosquitto ─▶ NiFi(ConsumeMQTT→PutFile)
+```
+
+- `src/Fa.Communication.Mqtt/` … `TagValue` を JSON 化して MQTT へ送出（MQTTnet, 自動再接続）。
+- `src/Fa.Communication.Bridge.Mqtt/` … Master と Publisher を配線する常駐ホスト。`--demo` で疑似機器を同居実行。
+- `infra/` … Mosquitto + Apache NiFi の Docker Compose と手順。
+
+クイックスタート:
+
+```bash
+cd infra && docker compose up -d                                   # Mosquitto + NiFi 起動
+# NiFi UI(https://localhost:8443/nifi) で ConsumeMQTT→PutFile を構成（infra/README.md 参照）
+dotnet run --project src/Fa.Communication.Bridge.Mqtt -- --demo    # 疑似PLC値を送出
+# infra/nifi/out/*.json に値が出現すれば疎通OK
+```
+
+詳細: [infra/README.md](infra/README.md) ／ 計画: [docs/nifi-integration-plan.md](docs/nifi-integration-plan.md)
+
 ## ライセンス / 依存
 
 - NModbus 3.0.81（MIT）
 - System.Text.Json 8.0.5（設定読込）
+- MQTTnet 4.3.7（MIT, NiFi 連携の MQTT 送出）

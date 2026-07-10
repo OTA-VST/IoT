@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <RootNamespace>Fa.Communication.Bridge.Mqtt</RootNamespace>
+    <AssemblyName>Fa.Communication.Bridge.Mqtt</AssemblyName>
+    <!-- 常駐ブリッジ: Modbus Master(既存) で収集した値を MQTT へ送出し NiFi へ流す。 -->
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Update="device-config.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Fa.Communication\Fa.Communication.csproj" />
+    <ProjectReference Include="..\Fa.Communication.Abstractions\Fa.Communication.Abstractions.csproj" />
+    <ProjectReference Include="..\Fa.Communication.Mqtt\Fa.Communication.Mqtt.csproj" />
+  </ItemGroup>
+
+</Project>

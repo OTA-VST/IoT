@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <RootNamespace>Fa.Communication.Mqtt</RootNamespace>
+    <AssemblyName>Fa.Communication.Mqtt</AssemblyName>
+    <!-- 収集済みタグ値(TagValue)を MQTT へ publish する送出層。NiFi の取込口(ConsumeMQTT)へ橋渡しする。 -->
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- netstandard2.0 ターゲットを含むため net48 から利用可。ManagedClient で自動再接続＋切断中キューイング。 -->
+    <PackageReference Include="MQTTnet" Version="4.3.7.1207" />
+    <PackageReference Include="MQTTnet.Extensions.ManagedClient" Version="4.3.7.1207" />
+    <PackageReference Include="System.Text.Json" Version="8.0.5" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 型定義(TagValue/イベント/ロガー)のみに依存。Modbus 実装には依存しない。 -->
+    <ProjectReference Include="..\Fa.Communication.Abstractions\Fa.Communication.Abstractions.csproj" />
+  </ItemGroup>
+
+</Project>
