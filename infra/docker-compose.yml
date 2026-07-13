@@ -1,10 +1,12 @@
-# ローカル検証用スタック: MQTT ブローカ(Mosquitto) + Apache NiFi + Apache Kafka
+# ローカル検証用スタック: Mosquitto + Apache NiFi + Apache Kafka + Spark + PostgreSQL
 #   起動: docker compose up -d
 #   停止: docker compose down            （データ破棄まで: down -v）
 #
 # データの流れ:
 #   .NET ブリッジ → (host:1883) → Mosquitto → NiFi ConsumeMQTT ─┬─ PublishKafka → Kafka(fa.telemetry)
 #                                                                └─ PutFile → ./nifi/out（デバッグtap）
+#   Kafka(fa.telemetry) → Spark Structured Streaming ─┬─ telemetry(生)     → PostgreSQL(fa)
+#                                                      └─ telemetry_agg(集計) → PostgreSQL(fa)
 services:
   mosquitto:
     image: eclipse-mosquitto:2
@@ -57,3 +59,47 @@ services:
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
     restart: unless-stopped
+
+  postgres:
+    image: postgres:16
+    container_name: fa-postgres
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: fa
+      POSTGRES_USER: fa
+      POSTGRES_PASSWORD: faLocal2026!
+    volumes:
+      # 初回起動時に DDL 実行（telemetry / telemetry_agg）
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - fa-pgdata:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  spark:
+    image: apache/spark:3.5.3
+    container_name: fa-spark
+    depends_on:
+      - kafka
+      - postgres
+    environment:
+      KAFKA_BOOTSTRAP: fa-kafka:9092
+      KAFKA_TOPIC: fa.telemetry
+      PG_URL: jdbc:postgresql://fa-postgres:5432/fa
+      PG_USER: fa
+      PG_PASSWORD: faLocal2026!
+    volumes:
+      - ./spark:/opt/app:ro
+    # Structured Streaming ジョブを local[*] で spark-submit。
+    # Kafka コネクタと Postgres JDBC は --packages で取得（初回のみ DL）。
+    # Ivy キャッシュを /tmp 配下へ（spark ユーザで /home/spark/.ivy2 が書けないため）
+    command:
+      - /opt/spark/bin/spark-submit
+      - --conf
+      - spark.jars.ivy=/tmp/.ivy2
+      - --packages
+      - org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.3,org.postgresql:postgresql:42.7.4
+      - /opt/app/stream_job.py
+    restart: unless-stopped
+
+volumes:
+  fa-pgdata:

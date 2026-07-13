@@ -118,27 +118,29 @@ dotnet run --project src/Fa.Communication.Host.Sample
 
 本アダプタが収集したタグ値を、AI データ基盤へ流し込むための取込層を追加しています。
 全体像は `PLC・カメラ → Modbus → NiFi → Kafka → AI → Spark → PostgreSQL → Superset → HTTP`。
-その**前半区間**（Modbus → MQTT → NiFi → Kafka）が動きます。
+その**前半区間**（Modbus → MQTT → NiFi → Kafka → Spark → PostgreSQL）が動きます。
 
 ```
 Fa.Communication(Master) ─▶ MqttTagPublisher ─MQTT─▶ Mosquitto ─▶ NiFi ConsumeMQTT ─┬─▶ PublishKafka ─▶ Kafka(fa.telemetry)
                                                                                     └─▶ PutFile ─▶ infra/nifi/out（tap）
+Kafka(fa.telemetry) ─▶ Spark Structured Streaming ─┬─▶ telemetry(生)     ─▶ PostgreSQL(fa)
+                                                   └─▶ telemetry_agg(集計) ─▶ PostgreSQL(fa)
 ```
 
 - `src/Fa.Communication.Mqtt/` … `TagValue` を JSON 化して MQTT へ送出（MQTTnet, 自動再接続）。
 - `src/Fa.Communication.Bridge.Mqtt/` … Master と Publisher を配線する常駐ホスト。`--demo` で疑似機器を同居実行。
-- `infra/` … Mosquitto + Apache NiFi + Apache Kafka の Docker Compose と手順、フロー自動構築スクリプト。
+- `infra/` … Mosquitto + NiFi + Kafka + Spark + PostgreSQL の Docker Compose、フロー自動構築・Spark ジョブ・DDL。
 
 クイックスタート:
 
 ```bash
-cd infra && docker compose up -d                                    # Mosquitto + NiFi + Kafka 起動
+cd infra && docker compose up -d                                    # 全サービス起動(初回 Spark は数分)
 MSYS_NO_PATHCONV=1 bash infra/nifi/setup-flow.sh                    # NiFi フロー自動構築(ConsumeMQTT→Kafka+File)
 dotnet run --project src/Fa.Communication.Bridge.Mqtt -- --demo     # 疑似PLC値を送出
-# Kafka topic 'fa.telemetry' に JSON が届けば疎通OK（確認法は infra/README.md）
+# PostgreSQL の telemetry / telemetry_agg に行が入れば疎通OK（確認法は infra/README.md）
 ```
 
-詳細: [infra/README.md](infra/README.md) ／ 計画: [docs/nifi-integration-plan.md](docs/nifi-integration-plan.md)
+詳細: [infra/README.md](infra/README.md) ／ 計画: [docs/nifi-integration-plan.md](docs/nifi-integration-plan.md), [docs/spark-postgres-plan.md](docs/spark-postgres-plan.md)
 
 ## ライセンス / 依存
 

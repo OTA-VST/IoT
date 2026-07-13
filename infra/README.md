@@ -1,13 +1,14 @@
-# infra — NiFi 取込スタック（Modbus → MQTT → NiFi → Kafka）
+# infra — データ基盤スタック（Modbus → MQTT → NiFi → Kafka → Spark → PostgreSQL）
 
-`PLC(Modbus) → Fa.Communication → MQTT(Mosquitto) → Apache NiFi → Apache Kafka`（＋デバッグ用ファイル出力）
+`PLC(Modbus) → Fa.Communication → MQTT(Mosquitto) → NiFi → Kafka → Spark → PostgreSQL`
 の区間をローカルで動かすための実行基盤。
 
 ```
 [疑似PLC=in-proc Slave] ─Modbus─▶ Fa.Communication(Master)
         ─▶ MqttTagPublisher ─MQTT(1883)─▶ Mosquitto
-        ─▶ NiFi ConsumeMQTT ─┬─▶ PublishKafka ─▶ Kafka topic: fa.telemetry
-                             └─▶ PutFile ─▶ ./nifi/out/*.json（デバッグtap）
+        ─▶ NiFi ConsumeMQTT ─┬─▶ PublishKafka ─▶ Kafka topic: fa.telemetry ─▶ Spark ─┬─▶ telemetry(生)
+                             └─▶ PutFile ─▶ ./nifi/out/*.json（tap）                  └─▶ telemetry_agg(集計)
+                                                                                          → PostgreSQL(fa)
 ```
 
 ## 前提
@@ -15,6 +16,7 @@
 - Docker Desktop（Windows 11）
 - .NET SDK（ブリッジ実行用。リポジトリ既存の net48 ビルド環境）
 - `python` と `curl`（フロー構築スクリプト用）
+- ネット接続（初回のみ Spark が Kafka/Postgres コネクタを `--packages` で取得）
 
 > **Windows/git-bash 注意**: `docker exec fa-kafka /opt/kafka/...` のように
 > コンテナ内の絶対パスを渡すコマンドは、git-bash のパス変換で失敗する。
@@ -25,8 +27,13 @@
 ```powershell
 cd C:\Git\IoT\infra
 docker compose up -d
-docker compose ps          # fa-mosquitto / fa-nifi / fa-kafka が Up
+docker compose ps          # fa-mosquitto / fa-nifi / fa-kafka / fa-postgres / fa-spark が Up
 ```
+
+- PostgreSQL: `fa-postgres:5432`（DB `fa` / user `fa` / pass `faLocal2026!`、ホストからは `localhost:5432`）。
+  初回起動時に `postgres/init.sql` で `telemetry` / `telemetry_agg` を作成。
+- Spark: `apache/spark:3.5.3` が `spark/stream_job.py` を local[*] で実行し、Kafka を購読して PostgreSQL へ書く。
+  初回は `--packages` の取得で数分。`docker logs -f fa-spark` で `INFO ... progress` が出れば処理中。
 
 - NiFi UI: <https://localhost:8443/nifi>（自己署名証明書の警告は許可して続行）
 - ログイン: ユーザ `admin` / パスワード `faNiFiLocal2026!`（`docker-compose.yml` の環境変数）
@@ -147,6 +154,17 @@ MSYS_NO_PATHCONV=1 docker exec fa-kafka /opt/kafka/bin/kafka-get-offsets.sh \
 ```powershell
 dir C:\Git\IoT\infra\nifi\out
 ```
+
+**(e) PostgreSQL 永続化（Spark 区間の完成条件）**
+```bash
+# 生テレメトリ
+MSYS_NO_PATHCONV=1 docker exec fa-postgres psql -U fa -d fa -c \
+  "SELECT tag_id,value_num,value_bool,event_time FROM telemetry ORDER BY event_time DESC LIMIT 5;"
+# 1分ウィンドウ集計（数値タグのみ）
+MSYS_NO_PATHCONV=1 docker exec fa-postgres psql -U fa -d fa -c \
+  "SELECT window_start,tag_id,avg_value,min_value,max_value,sample_count FROM telemetry_agg ORDER BY window_start DESC LIMIT 10;"
+```
+→ `telemetry` に行が増え、`telemetry_agg` に avg/min/max/count が入れば Kafka→Spark→PostgreSQL 疎通OK。
 
 ## 5. 停止・破棄
 
