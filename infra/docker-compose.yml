@@ -1,9 +1,10 @@
-# ローカル検証用スタック: MQTT ブローカ(Mosquitto) + Apache NiFi
+# ローカル検証用スタック: MQTT ブローカ(Mosquitto) + Apache NiFi + Apache Kafka
 #   起動: docker compose up -d
 #   停止: docker compose down            （データ破棄まで: down -v）
 #
 # データの流れ:
-#   .NET ブリッジ → (host:1883) → Mosquitto → NiFi ConsumeMQTT → PutFile → ./nifi/out
+#   .NET ブリッジ → (host:1883) → Mosquitto → NiFi ConsumeMQTT ─┬─ PublishKafka → Kafka(fa.telemetry)
+#                                                                └─ PutFile → ./nifi/out（デバッグtap）
 services:
   mosquitto:
     image: eclipse-mosquitto:2
@@ -27,4 +28,32 @@ services:
     volumes:
       # PutFile の出力先。ホスト側 ./nifi/out で JSON を目視確認する。
       - ./nifi/out:/opt/nifi/out
+    depends_on:
+      - mosquitto
+      - kafka
+    restart: unless-stopped
+
+  kafka:
+    image: apache/kafka:3.9.0
+    container_name: fa-kafka
+    ports:
+      - "9094:9094"      # ホスト外部リスナ（kafka-console-consumer 等ホスト側から接続）
+    environment:
+      # KRaft 単一ノード（ZooKeeper 不要）。broker と controller を兼務。
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      # 3 リスナ: 内部(コンテナ間) / controller / ホスト公開。
+      # バインドは空ホスト(://:port)形式。0.0.0.0 明示は format 時に検証エラーになるため使わない。
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,PLAINTEXT_HOST://:9094
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://fa-kafka:9092,PLAINTEXT_HOST://localhost:9094
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@fa-kafka:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      # 単一ノードのためレプリケーション/ISR は 1。
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
     restart: unless-stopped

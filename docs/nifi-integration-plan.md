@@ -67,21 +67,35 @@ infra/
 |---|---|---|---|
 | **N0. 送出層** | `Fa.Communication.Mqtt`（Publisher/Options/Payload） | ビルド通過・型契約確定 | ✅ 完了 |
 | **N1. ブリッジ** | `Fa.Communication.Bridge.Mqtt`（Master→publish 常駐、--demo） | ソリューションビルド成功／既存テスト39件PASS | ✅ 完了 |
-| **N2. 基盤** | Docker Compose（Mosquitto + NiFi）、手順書 | `docker compose up` で両UI起動 | ✅ 定義完了（要ローカル起動確認） |
-| **N3. E2E** | NiFi フロー(ConsumeMQTT→PutFile)構成、疎通確認 | `infra/nifi/out` に JSON 出現 | ⏳ ローカル実行で確認（手順は infra/README） |
-| **N4. Kafka 延伸** | PutFile→PublishKafka 差替、Kafka 追加、topic 設計 | Kafka topic に到達 | 次フェーズ |
+| **N2. 基盤** | Docker Compose（Mosquitto + NiFi）、手順書 | `docker compose up` で両UI起動 | ✅ 完了・実起動確認済 |
+| **N3. E2E** | NiFi フロー(ConsumeMQTT→PutFile)構成、疎通確認 | `infra/nifi/out` に JSON 出現 | ✅ 完了（out=30→in=30 実証） |
+| **N4. Kafka 延伸** | ConsumeMQTT→〔PublishKafka＋PutFile〕ファンアウト、Kafka(KRaft)追加、topic `fa.telemetry` | Kafka topic に到達 | ✅ **完了（topic に JSON 到達を実証）** |
 | **N5. カメラ取込** | 画像/RTSP → NiFi 別フロー | — | 将来 |
 | **後段** | Kafka → AI → Spark → PostgreSQL → Superset → HTTP | — | 将来 |
+
+### N4 追加分の構成（実装・検証済）
+
+```
+NiFi ConsumeMQTT ─┬─ PublishKafka ─(Kafka3ConnectionService: fa-kafka:9092)─▶ Kafka topic: fa.telemetry
+                  └─ PutFile ─▶ /opt/nifi/out（デバッグtap）
+```
+
+- Kafka: `apache/kafka:3.9.0` KRaft 単一ノード。内部 `fa-kafka:9092` / ホスト外部 `localhost:9094`。
+- Key = `${mqtt.topic}`、Value = 既存 JSON payload（スキーマ変更なし）。
+- PublishKafka 型: `org.apache.nifi.kafka.processors.PublishKafka`、CS 型: `Kafka3ConnectionService`。
+- **.NET 側は無変更**。
 
 ---
 
 ## 5. 検証手順（要約）
 
-1. `cd infra && docker compose up -d`
-2. NiFi UI で ConsumeMQTT(`tcp://fa-mosquitto:1883`, `fa/telemetry/#`) → PutFile(`/opt/nifi/out`) を構成・Start
+1. `cd infra && docker compose up -d`（mosquitto / nifi / kafka）
+2. `MSYS_NO_PATHCONV=1 bash infra/nifi/setup-flow.sh`（フロー自動構築：ConsumeMQTT→〔PublishKafka＋PutFile〕）
 3. `dotnet run --project src/Fa.Communication.Bridge.Mqtt -- --demo`
-4. `infra/nifi/out/*.json` に値が出現すれば E2E OK（補助: `mosquitto_sub -t 'fa/telemetry/#'`）
-5. 回帰: `dotnet test Fa.Communication.sln`（39件 PASS）
+4. Kafka 受信確認（N4 完了条件）:
+   `MSYS_NO_PATHCONV=1 docker exec fa-kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic fa.telemetry --from-beginning --timeout-ms 8000`
+5. 併せて `infra/nifi/out/*.json`（ファイル tap）にも出力。
+6. 回帰: `dotnet test Fa.Communication.sln`（39件 PASS、.NET 無変更）。
 
 詳細は [infra/README.md](../infra/README.md)。
 
