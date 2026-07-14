@@ -118,18 +118,19 @@ dotnet run --project src/Fa.Communication.Host.Sample
 
 本アダプタが収集したタグ値を、AI データ基盤へ流し込むための取込層を追加しています。
 全体像は `PLC・カメラ → Modbus → NiFi → Kafka → AI → Spark → PostgreSQL → Superset → HTTP`。
-その**前半区間**（Modbus → MQTT → NiFi → Kafka → Spark → PostgreSQL → Superset）が動きます。
+その**前半区間**（Modbus → MQTT → NiFi → Kafka → Spark → PostgreSQL → Superset → Apache HTTP 公開）が動きます。
 
 ```
 Fa.Communication(Master) ─▶ MqttTagPublisher ─MQTT─▶ Mosquitto ─▶ NiFi ConsumeMQTT ─┬─▶ PublishKafka ─▶ Kafka(fa.telemetry)
                                                                                     └─▶ PutFile ─▶ infra/nifi/out（tap）
 Kafka(fa.telemetry) ─▶ Spark Structured Streaming ─┬─▶ telemetry(生)     ─▶ PostgreSQL(fa) ─▶ Superset(8088)
                                                    └─▶ telemetry_agg(集計) ─▶ PostgreSQL(fa)     ダッシュボード可視化
+Superset(8088) ─▶ Apache HTTP リバースプロキシ(fa-httpd:8080) ─▶ ブラウザ http://localhost:8080/
 ```
 
 - `src/Fa.Communication.Mqtt/` … `TagValue` を JSON 化して MQTT へ送出（MQTTnet, 自動再接続）。
 - `src/Fa.Communication.Bridge.Mqtt/` … Master と Publisher を配線する常駐ホスト。`--demo` で疑似機器を同居実行。
-- `infra/` … Mosquitto + NiFi + Kafka + Spark + PostgreSQL + Superset の Docker Compose、各自動構築スクリプト。
+- `infra/` … Mosquitto + NiFi + Kafka + Spark + PostgreSQL + Superset + Apache HTTP の Docker Compose、各自動構築スクリプト。
 
 クイックスタート:
 
@@ -139,9 +140,10 @@ MSYS_NO_PATHCONV=1 bash infra/nifi/setup-flow.sh                    # NiFi フ�
 bash infra/superset/setup.sh                                        # Superset 初期化＋ダッシュボード自動構築
 dotnet run --project src/Fa.Communication.Bridge.Mqtt -- --demo     # 疑似PLC値を送出
 # http://localhost:8088 (admin/admin) → Dashboards → 'FA テレメトリ' にグラフ表示（確認法は infra/README.md）
+# Apache HTTP 公開: http://localhost:8080/ （Superset を素通し。ホスト80番使用時は 8080 にフォールバック）
 ```
 
-詳細: [infra/README.md](infra/README.md) ／ 計画: [docs/nifi-integration-plan.md](docs/nifi-integration-plan.md), [docs/spark-postgres-plan.md](docs/spark-postgres-plan.md), [docs/superset-plan.md](docs/superset-plan.md)
+詳細: [infra/README.md](infra/README.md) ／ 計画: [docs/nifi-integration-plan.md](docs/nifi-integration-plan.md), [docs/spark-postgres-plan.md](docs/spark-postgres-plan.md), [docs/superset-plan.md](docs/superset-plan.md), [docs/http-publish-plan.md](docs/http-publish-plan.md)
 
 ## ライセンス / 依存
 

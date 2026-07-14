@@ -1,6 +1,6 @@
-# infra — データ基盤スタック（Modbus → MQTT → NiFi → Kafka → Spark → PostgreSQL → Superset）
+# infra — データ基盤スタック（Modbus → MQTT → NiFi → Kafka → Spark → PostgreSQL → Superset → Apache HTTP）
 
-`PLC(Modbus) → Fa.Communication → MQTT(Mosquitto) → NiFi → Kafka → Spark → PostgreSQL → Superset`
+`PLC(Modbus) → Fa.Communication → MQTT(Mosquitto) → NiFi → Kafka → Spark → PostgreSQL → Superset → Apache HTTP → ブラウザ`
 の区間をローカルで動かすための実行基盤。
 
 ```
@@ -10,6 +10,7 @@
                              └─▶ PutFile ─▶ ./nifi/out/*.json（tap）                  └─▶ telemetry_agg(集計)
                                                                                           → PostgreSQL(fa)
                                                                                           → Superset(8088) 可視化
+                                                                                          → Apache HTTP(8080) → ブラウザ
 ```
 
 ## 前提
@@ -37,6 +38,9 @@ docker compose ps          # fa-mosquitto / fa-nifi / fa-kafka / fa-postgres / f
   初回は `--packages` の取得で数分。`docker logs -f fa-spark` で `INFO ... progress` が出れば処理中。
 - Superset: `apache/superset` に psycopg2 を足した拡張イメージ（`superset/Dockerfile`, `build` される）。
   UI は <http://localhost:8088>（admin/admin）。メタデータは SQLite を volume `fa-superset-home` に永続化。
+- Apache HTTP: `httpd:2.4` をリバースプロキシとして Superset の前段に配置（`httpd/httpd.conf`、volume 不要）。
+  公開URL は <http://localhost:8080>（admin/admin をそのまま素通し）。
+  ホスト80番が空いていれば compose の `"8080:80"` を `"80:80"` に戻して <http://localhost/> で公開してよい。
 
 Superset の初期化＋ダッシュボード自動構築（初回のみ）:
 
@@ -189,6 +193,22 @@ MSYS_NO_PATHCONV=1 docker exec fa-postgres psql -U fa -d fa -c \
   curl -s -b /tmp/ss.txt $B/api/v1/chart/ -H "Authorization: Bearer $TOKEN" \
     | python -c "import sys,json;[print(r['id'],r['slice_name']) for r in json.load(sys.stdin)['result']]"
   ```
+
+**(g) Apache HTTP 公開（Superset→HTTP の完成条件）**
+- ブラウザ <http://localhost:8080>（admin/admin）→ Dashboards → **FA テレメトリ** 表示。
+- Apache 経由でヘルス／ログイン／API 透過を確認する例:
+  ```bash
+  BASE=http://localhost:8080
+  curl -s -o /dev/null -w "health=%{http_code}\n" $BASE/health   # => 200
+  curl -s -o /dev/null -w "login=%{http_code}\n"  $BASE/login/   # => 200
+  docker logs fa-httpd 2>&1 | tail -n 5                          # GET /health, /login/ が見える
+  # API ログイン→ダッシュボード一覧まで Apache 経由で通ることを確認
+  TOKEN=$(curl -s -c /tmp/h.txt -X POST $BASE/api/v1/security/login -H 'Content-Type: application/json' \
+    -d '{"username":"admin","password":"admin","provider":"db","refresh":true}' | python -c "import sys,json;print(json.load(sys.stdin)['access_token'])")
+  curl -s -b /tmp/h.txt $BASE/api/v1/dashboard/ -H "Authorization: Bearer $TOKEN" \
+    | python -c "import sys,json;[print(r['id'],r['dashboard_title']) for r in json.load(sys.stdin)['result']]"
+  ```
+→ `/health` 200・`/login/` 200・ダッシュボード「FA テレメトリ」取得で Superset→Apache HTTP 公開が疎通OK。
 
 ## 5. 停止・破棄
 

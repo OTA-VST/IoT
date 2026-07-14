@@ -119,6 +119,19 @@ services:
       - fa-superset-home:/app/superset_home
     restart: unless-stopped
 
+  httpd:
+    # Apache HTTP Server をリバースプロキシとして Superset の前段に配置。
+    # ブラウザ → http://localhost:8080/ → fa-httpd:80 → fa-superset:8088
+    image: httpd:2.4
+    container_name: fa-httpd
+    depends_on:
+      - superset
+    ports:
+      - "8080:80"      # ホスト80番が Docker backend で使用中のため 8080 にフォールバック（指示書§3-3）
+    volumes:
+      - ./httpd/httpd.conf:/usr/local/apache2/conf/httpd.conf:ro
+    restart: unless-stopped
+
 volumes:
   fa-pgdata:
   fa-superset-home:
