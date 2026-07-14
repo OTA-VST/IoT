@@ -1,6 +1,6 @@
-# infra — データ基盤スタック（Modbus → MQTT → NiFi → Kafka → Spark → PostgreSQL）
+# infra — データ基盤スタック（Modbus → MQTT → NiFi → Kafka → Spark → PostgreSQL → Superset）
 
-`PLC(Modbus) → Fa.Communication → MQTT(Mosquitto) → NiFi → Kafka → Spark → PostgreSQL`
+`PLC(Modbus) → Fa.Communication → MQTT(Mosquitto) → NiFi → Kafka → Spark → PostgreSQL → Superset`
 の区間をローカルで動かすための実行基盤。
 
 ```
@@ -9,6 +9,7 @@
         ─▶ NiFi ConsumeMQTT ─┬─▶ PublishKafka ─▶ Kafka topic: fa.telemetry ─▶ Spark ─┬─▶ telemetry(生)
                              └─▶ PutFile ─▶ ./nifi/out/*.json（tap）                  └─▶ telemetry_agg(集計)
                                                                                           → PostgreSQL(fa)
+                                                                                          → Superset(8088) 可視化
 ```
 
 ## 前提
@@ -34,6 +35,18 @@ docker compose ps          # fa-mosquitto / fa-nifi / fa-kafka / fa-postgres / f
   初回起動時に `postgres/init.sql` で `telemetry` / `telemetry_agg` を作成。
 - Spark: `apache/spark:3.5.3` が `spark/stream_job.py` を local[*] で実行し、Kafka を購読して PostgreSQL へ書く。
   初回は `--packages` の取得で数分。`docker logs -f fa-spark` で `INFO ... progress` が出れば処理中。
+- Superset: `apache/superset` に psycopg2 を足した拡張イメージ（`superset/Dockerfile`, `build` される）。
+  UI は <http://localhost:8088>（admin/admin）。メタデータは SQLite を volume `fa-superset-home` に永続化。
+
+Superset の初期化＋ダッシュボード自動構築（初回のみ）:
+
+```bash
+bash infra/superset/setup.sh
+# = superset db upgrade / create-admin / init を実行後、provision.py で
+#   DB接続「fa」＋データセット(telemetry, telemetry_agg)＋サンプルチャート2枚＋ダッシュボード「FA テレメトリ」を作成
+```
+
+> `provision.py` は冪等（既存は再利用）。作り直す場合は `docker compose down -v`（volume 削除）後に再実行。
 
 - NiFi UI: <https://localhost:8443/nifi>（自己署名証明書の警告は許可して続行）
 - ログイン: ユーザ `admin` / パスワード `faNiFiLocal2026!`（`docker-compose.yml` の環境変数）
@@ -165,6 +178,17 @@ MSYS_NO_PATHCONV=1 docker exec fa-postgres psql -U fa -d fa -c \
   "SELECT window_start,tag_id,avg_value,min_value,max_value,sample_count FROM telemetry_agg ORDER BY window_start DESC LIMIT 10;"
 ```
 → `telemetry` に行が増え、`telemetry_agg` に avg/min/max/count が入れば Kafka→Spark→PostgreSQL 疎通OK。
+
+**(f) Superset 可視化（PostgreSQL→Superset の完成条件）**
+- ブラウザ <http://localhost:8088>（admin/admin）→ Dashboards → **FA テレメトリ** にグラフ表示。
+- API でチャートのデータ取得を確認する例:
+  ```bash
+  B=http://localhost:8088
+  TOKEN=$(curl -s -c /tmp/ss.txt -X POST $B/api/v1/security/login -H 'Content-Type: application/json' \
+    -d '{"username":"admin","password":"admin","provider":"db","refresh":true}' | python -c "import sys,json;print(json.load(sys.stdin)['access_token'])")
+  curl -s -b /tmp/ss.txt $B/api/v1/chart/ -H "Authorization: Bearer $TOKEN" \
+    | python -c "import sys,json;[print(r['id'],r['slice_name']) for r in json.load(sys.stdin)['result']]"
+  ```
 
 ## 5. 停止・破棄
 
