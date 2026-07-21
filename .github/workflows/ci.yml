@@ -1,0 +1,105 @@
+name: CI
+
+on:
+  push:
+    branches: ["main", "feature/**"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  # ──────────────────────────────────────────────────────────
+  # Lint
+  # ──────────────────────────────────────────────────────────
+  lint:
+    name: Lint (ruff)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install ruff
+        run: pip install ruff==0.4.4
+
+      - name: Run ruff
+        run: |
+          ruff check \
+            ai_inference/ \
+            spark_aggregator/ \
+            api_server/ \
+            dataset_prep/ \
+            tests/ \
+            --ignore E501,E402
+
+  # ──────────────────────────────────────────────────────────
+  # Unit tests (no GPU, no Kafka, no PostgreSQL)
+  # ──────────────────────────────────────────────────────────
+  unit-tests:
+    name: Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install test dependencies
+        run: pip install -r tests/requirements.txt
+
+      - name: Install api_server dependencies
+        run: pip install -r api_server/requirements.txt
+
+      - name: Install spark_aggregator dependencies
+        run: pip install requests requests-mock
+
+      - name: Run unit tests (no-torch)
+        run: |
+          pytest tests/ \
+            --ignore=tests/test_model.py \
+            -v --tb=short
+
+  # ──────────────────────────────────────────────────────────
+  # Unit tests with torch (CPU only, cached)
+  # ──────────────────────────────────────────────────────────
+  unit-tests-torch:
+    name: Unit Tests (torch CPU)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install torch (CPU)
+        run: |
+          pip install torch==2.3.0+cpu torchvision==0.18.0+cpu \
+            --index-url https://download.pytorch.org/whl/cpu
+
+      - name: Install test dependencies
+        run: pip install -r tests/requirements.txt
+
+      - name: Create dummy weights
+        run: python ai_inference/create_dummy_weights.py
+
+      - name: Run torch tests
+        run: |
+          pytest tests/test_model.py \
+            -v --tb=short
+
+  # ──────────────────────────────────────────────────────────
+  # Docker Compose syntax check
+  # ──────────────────────────────────────────────────────────
+  compose-check:
+    name: docker-compose syntax
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate docker-compose.yml
+        run: docker compose config --quiet

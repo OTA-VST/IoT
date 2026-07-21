@@ -56,39 +56,72 @@ from model import INFERENCE_TRANSFORM, load_model, predict
 
 logging.basicConfig(
     level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(name)s – %(message)s",
+    format="%(asctime)s [%(levelname)s] %(name)s - %(message)s",
 )
 logger = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------------------
-# Helpers
+# Helpers (public for unit tests)
 # ---------------------------------------------------------------------------
 
-def _decode_image(payload: dict[str, Any]) -> Image.Image:
-    """Extract and decode the base64 image from the Kafka message payload."""
-    raw: str | None = payload.get("image") or payload.get("image_b64")
-    if not raw:
-        raise ValueError("Payload missing 'image' field")
-    image_bytes = base64.b64decode(raw)
-    return Image.open(io.BytesIO(image_bytes)).convert("RGB")
+def _parse_message(raw: bytes) -> dict[str, Any] | None:
+    """
+    Parse raw Kafka bytes into a normalised message dict.
 
+    Returns None on any parse / validation error so the caller can skip bad messages.
 
-def _build_result(
-    payload: dict[str, Any],
-    class_idx: int,
-    confidence: float,
-) -> dict[str, Any]:
-    label = CLASS_NAMES[class_idx] if class_idx < len(CLASS_NAMES) else str(class_idx)
+    Returned keys: device_id, camera_id, timestamp, frame_bytes
+    """
+    try:
+        payload = json.loads(raw.decode("utf-8"))
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        logger.warning("Failed to decode JSON message")
+        return None
+
+    frame_b64: str | None = (
+        payload.get("image")
+        or payload.get("image_b64")
+        or payload.get("frame")
+    )
+    if not frame_b64:
+        logger.warning("Message missing image field: %s", list(payload.keys()))
+        return None
+
+    try:
+        frame_bytes = base64.b64decode(frame_b64)
+    except Exception:
+        logger.warning("Failed to base64-decode image field")
+        return None
+
     return {
         "device_id": payload.get("device_id", "unknown"),
         "camera_id": payload.get("camera_id", payload.get("device_id", "unknown")),
-        "timestamp_captured": payload.get("timestamp"),
+        "timestamp": payload.get("timestamp"),
+        "frame_bytes": frame_bytes,
+    }
+
+
+def _build_result(
+    device_id: str,
+    camera_id: str,
+    timestamp_captured: str | None,
+    class_idx: int,
+    confidence: float,
+    class_names: list[str],
+    confidence_threshold: float,
+) -> dict[str, Any]:
+    """Build the output message dict from inference results."""
+    label = class_names[class_idx] if class_idx < len(class_names) else str(class_idx)
+    return {
+        "device_id": device_id,
+        "camera_id": camera_id,
+        "timestamp_captured": timestamp_captured,
         "timestamp_inferred": datetime.now(timezone.utc).isoformat(),
         "result": "OK" if label == "OK" else "NG",
         "defect_class": label,
         "confidence": round(confidence, 4),
-        "needs_review": confidence < CONFIDENCE_THRESHOLD,
+        "needs_review": confidence < confidence_threshold,
     }
 
 
@@ -151,11 +184,23 @@ def run() -> None:
                 raise KafkaException(msg.error())
 
             try:
-                payload: dict = json.loads(msg.value().decode("utf-8"))
-                image = _decode_image(payload)
+                parsed = _parse_message(msg.value())
+                if parsed is None:
+                    errors += 1
+                    continue
+
+                image = Image.open(io.BytesIO(parsed["frame_bytes"])).convert("RGB")
                 tensor = INFERENCE_TRANSFORM(image)
                 class_idx, confidence = predict(model, tensor, device)
-                result = _build_result(payload, class_idx, confidence)
+                result = _build_result(
+                    device_id=parsed["device_id"],
+                    camera_id=parsed["camera_id"],
+                    timestamp_captured=parsed["timestamp"],
+                    class_idx=class_idx,
+                    confidence=confidence,
+                    class_names=CLASS_NAMES,
+                    confidence_threshold=CONFIDENCE_THRESHOLD,
+                )
 
                 producer.produce(
                     KAFKA_OUTPUT_TOPIC,
