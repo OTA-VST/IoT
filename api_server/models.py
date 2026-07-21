@@ -2,9 +2,11 @@
 Pydantic request / response schemas.
 """
 from datetime import datetime
-from typing import Any
+from typing import Any, Generic, TypeVar
 
 from pydantic import BaseModel, Field
+
+T = TypeVar("T")
 
 
 # ---------------------------------------------------------------------------
@@ -47,6 +49,18 @@ class AlertOut(BaseModel):
 # Inspection result
 # ---------------------------------------------------------------------------
 
+class InspectionIn(BaseModel):
+    """Payload POSTed by ai_inference service."""
+    device_id:          str
+    camera_id:          str
+    timestamp_captured: str | None = None
+    timestamp_inferred: str
+    result:             str = Field(pattern="^(OK|NG)$")
+    defect_class:       str
+    confidence:         float = Field(ge=0.0, le=1.0)
+    needs_review:       bool = False
+
+
 class InspectionOut(BaseModel):
     id:                 int
     device_id:          str
@@ -79,8 +93,8 @@ class LineStats(BaseModel):
 # Common wrappers
 # ---------------------------------------------------------------------------
 
-class PagedResponse(BaseModel):
+class PagedResponse(BaseModel, Generic[T]):
     total: int
     page:  int
     size:  int
-    items: list[Any]
+    items: list[T]

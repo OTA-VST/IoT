@@ -36,16 +36,20 @@ import signal
 from datetime import datetime, timezone
 from typing import Any
 
+import requests
 import torch
 from confluent_kafka import Consumer, KafkaError, KafkaException, Producer
 from PIL import Image
 
 from config import (
+    API_POST_TIMEOUT_S,
+    API_SERVER_URL,
     CLASS_NAMES,
     CONFIDENCE_THRESHOLD,
     IMAGE_SIZE,
     KAFKA_AUTO_OFFSET_RESET,
     KAFKA_BOOTSTRAP_SERVERS,
+    KAFKA_DLQ_TOPIC,
     KAFKA_GROUP_ID,
     KAFKA_INPUT_TOPIC,
     KAFKA_OUTPUT_TOPIC,
@@ -125,6 +129,54 @@ def _build_result(
     }
 
 
+def _post_result(result: dict[str, Any]) -> None:
+    """
+    POST a single inspection result to the API server for immediate persistence.
+
+    Non-blocking intent: uses a short timeout and swallows exceptions so that
+    API unavailability never stalls the inference loop.
+    """
+    if not API_SERVER_URL:
+        return
+    try:
+        resp = requests.post(
+            f"{API_SERVER_URL}/api/inspections",
+            json=result,
+            timeout=API_POST_TIMEOUT_S,
+        )
+        resp.raise_for_status()
+    except Exception as exc:
+        logger.warning("Failed to POST inspection result to API server: %s", exc)
+
+
+def _send_to_dlq(producer: Producer, raw_value: bytes, offset: int, error: Exception) -> None:
+    """
+    Forward a failed message to the Dead Letter Queue topic.
+
+    DLQ message schema:
+      {
+        "original_topic":  "camera.images",
+        "original_offset": 12345,
+        "error":           "...",
+        "timestamp":       "2026-07-21T05:00:00Z",
+        "original_value":  "<first 1000 chars of original message>"
+      }
+    """
+    try:
+        dlq_payload = json.dumps({
+            "original_topic":  KAFKA_INPUT_TOPIC,
+            "original_offset": offset,
+            "error":           str(error),
+            "timestamp":       datetime.now(timezone.utc).isoformat(),
+            "original_value":  raw_value.decode("utf-8", errors="replace")[:1000],
+        }, ensure_ascii=False).encode("utf-8")
+        producer.produce(KAFKA_DLQ_TOPIC, value=dlq_payload)
+        producer.poll(0)
+        logger.info("Sent failed message (offset=%d) to DLQ topic '%s'", offset, KAFKA_DLQ_TOPIC)
+    except Exception as dlq_exc:
+        logger.error("Failed to send message to DLQ: %s", dlq_exc)
+
+
 # ---------------------------------------------------------------------------
 # Main loop
 # ---------------------------------------------------------------------------
@@ -187,6 +239,8 @@ def run() -> None:
                 parsed = _parse_message(msg.value())
                 if parsed is None:
                     errors += 1
+                    _send_to_dlq(producer, msg.value(), msg.offset(),
+                                 ValueError("Failed to parse message"))
                     continue
 
                 image = Image.open(io.BytesIO(parsed["frame_bytes"])).convert("RGB")
@@ -202,17 +256,21 @@ def run() -> None:
                     confidence_threshold=CONFIDENCE_THRESHOLD,
                 )
 
+                # Publish to Kafka (consumed by spark_aggregator)
                 producer.produce(
                     KAFKA_OUTPUT_TOPIC,
-                    key=(payload.get("device_id") or "unknown").encode(),
+                    key=(parsed["device_id"] or "unknown").encode(),
                     value=json.dumps(result, ensure_ascii=False).encode("utf-8"),
                 )
                 producer.poll(0)
 
+                # Direct write to API server for real-time persistence
+                _post_result(result)
+
                 processed += 1
                 if processed % 50 == 0:
                     logger.info(
-                        "Stats – processed: %d, errors: %d", processed, errors
+                        "Stats - processed: %d, errors: %d", processed, errors
                     )
 
             except Exception as exc:
@@ -223,11 +281,12 @@ def run() -> None:
                     exc,
                     exc_info=True,
                 )
+                _send_to_dlq(producer, msg.value(), msg.offset(), exc)
 
     finally:
         consumer.close()
         producer.flush()
-        logger.info("Shutdown complete – processed=%d, errors=%d", processed, errors)
+        logger.info("Shutdown complete - processed=%d, errors=%d", processed, errors)
 
 
 if __name__ == "__main__":

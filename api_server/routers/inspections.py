@@ -1,5 +1,6 @@
 """
-GET /api/inspections – query inspection history
+POST /api/inspections – receive individual inspection results from ai_inference
+GET  /api/inspections – query inspection history
 """
 from datetime import datetime
 
@@ -8,12 +9,49 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import InspectionResult, get_session
-from models import InspectionOut, PagedResponse
+from models import InspectionIn, InspectionOut, PagedResponse
 
 router = APIRouter(prefix="/api/inspections", tags=["inspections"])
 
 
-@router.get("", response_model=PagedResponse)
+def _extract_line_id(device_id: str) -> str:
+    """Extract line_id from device_id: 'line1-cam01' -> 'line1'."""
+    return device_id.split("-")[0]
+
+
+def _parse_dt(s: str | None) -> datetime | None:
+    if not s:
+        return None
+    try:
+        return datetime.fromisoformat(s.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+@router.post("", status_code=201, response_model=InspectionOut)
+async def create_inspection(
+    body: InspectionIn,
+    session: AsyncSession = Depends(get_session),
+) -> InspectionOut:
+    """Receive a single inspection result from ai_inference and persist it."""
+    record = InspectionResult(
+        device_id          = body.device_id,
+        camera_id          = body.camera_id,
+        line_id            = _extract_line_id(body.device_id),
+        timestamp_captured = _parse_dt(body.timestamp_captured),
+        timestamp_inferred = _parse_dt(body.timestamp_inferred) or datetime.utcnow(),
+        result             = body.result,
+        defect_class       = body.defect_class,
+        confidence         = body.confidence,
+        needs_review       = body.needs_review,
+    )
+    session.add(record)
+    await session.commit()
+    await session.refresh(record)
+    return InspectionOut.model_validate(record)
+
+
+@router.get("", response_model=PagedResponse[InspectionOut])
 async def list_inspections(
     line_id:      str | None = Query(None),
     device_id:    str | None = Query(None),
@@ -24,7 +62,7 @@ async def list_inspections(
     page:         int = Query(1, ge=1),
     size:         int = Query(50, ge=1, le=500),
     session:      AsyncSession = Depends(get_session),
-) -> PagedResponse:
+) -> PagedResponse[InspectionOut]:
     """List inspection results with optional filters."""
     stmt = select(InspectionResult).order_by(
         InspectionResult.timestamp_inferred.desc()

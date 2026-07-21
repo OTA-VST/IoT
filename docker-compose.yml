@@ -86,7 +86,7 @@ services:
     environment:
       POSTGRES_DB: iot_inspection
       POSTGRES_USER: iot
-      POSTGRES_PASSWORD: iot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-iot}
     ports:
       - "5432:5432"
     volumes:
@@ -234,7 +234,8 @@ services:
       postgres:
         condition: service_healthy
     environment:
-      SUPERSET_SECRET_KEY: iot-superset-dev-secret-key-change-me-1234567890
+      # 4.x は SECRET_KEY 必須。本番環境では必ず変更すること。
+      SUPERSET_SECRET_KEY: ${SUPERSET_SECRET_KEY:-iot-superset-dev-secret-key-change-me-1234567890}
       SUPERSET_LOAD_EXAMPLES: "no"
       # provision.py 用 (setup.sh から参照)
       PG_HOST: postgres

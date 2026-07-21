@@ -32,3 +32,15 @@ IMAGE_SIZE: tuple[int, int] = (224, 224)
 
 # Results whose confidence is below this threshold are flagged for manual review
 CONFIDENCE_THRESHOLD: float = float(os.getenv("CONFIDENCE_THRESHOLD", "0.70"))
+
+# ---------------------------------------------------------------------------
+# API Server (direct write for real-time inspection_results)
+# ---------------------------------------------------------------------------
+# Set to empty string to disable direct API writes (Spark JDBC path only)
+API_SERVER_URL: str = os.getenv("API_SERVER_URL", "http://api-server:8080")
+API_POST_TIMEOUT_S: float = float(os.getenv("API_POST_TIMEOUT_S", "2.0"))
+
+# ---------------------------------------------------------------------------
+# Dead Letter Queue
+# ---------------------------------------------------------------------------
+KAFKA_DLQ_TOPIC: str = os.getenv("KAFKA_DLQ_TOPIC", "camera.images.dlq")
