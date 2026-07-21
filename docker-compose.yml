@@ -1,0 +1,238 @@
+version: "3.9"
+
+# ============================================================
+# IoT Inspection Full Stack
+# ============================================================
+# Services:
+#   zookeeper       - Kafka dependency
+#   kafka           - Message broker
+#   nifi            - Data flow orchestration
+#   camera-ingest   - RTSP -> camera.images
+#   ai-inference    - camera.images -> ai.inspection.results
+#   spark-agg       - ai.inspection.results -> NG-rate -> HTTP alert + Postgres
+#   api-server      - REST API (FastAPI) - alert receiver + query
+#   postgres        - Persistent store for inspection results and alerts
+# ============================================================
+
+services:
+
+  # ────────────────────────────────────────────────────────
+  # Zookeeper
+  # ────────────────────────────────────────────────────────
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.6.0
+    container_name: zookeeper
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    volumes:
+      - zookeeper-data:/var/lib/zookeeper/data
+      - zookeeper-log:/var/lib/zookeeper/log
+    networks: [iot-net]
+    restart: unless-stopped
+
+  # ────────────────────────────────────────────────────────
+  # Kafka
+  # ────────────────────────────────────────────────────────
+  kafka:
+    image: confluentinc/cp-kafka:7.6.0
+    container_name: kafka
+    depends_on: [zookeeper]
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+    ports:
+      - "9092:9092"
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    networks: [iot-net]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "kafka-broker-api-versions", "--bootstrap-server", "localhost:9092"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # ────────────────────────────────────────────────────────
+  # Kafka topic initializer (one-shot)
+  # ────────────────────────────────────────────────────────
+  kafka-init:
+    image: confluentinc/cp-kafka:7.6.0
+    container_name: kafka-init
+    depends_on:
+      kafka:
+        condition: service_healthy
+    command: >
+      bash -c "
+        kafka-topics --bootstrap-server kafka:9092 --create --if-not-exists
+          --topic camera.images --partitions 3 --replication-factor 1 &&
+        kafka-topics --bootstrap-server kafka:9092 --create --if-not-exists
+          --topic ai.inspection.results --partitions 3 --replication-factor 1 &&
+        echo 'Topics created.'
+      "
+    networks: [iot-net]
+    restart: on-failure
+
+  # ────────────────────────────────────────────────────────
+  # PostgreSQL
+  # ────────────────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: postgres
+    environment:
+      POSTGRES_DB: iot_inspection
+      POSTGRES_USER: iot
+      POSTGRES_PASSWORD: iot
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    networks: [iot-net]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U iot -d iot_inspection"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # ────────────────────────────────────────────────────────
+  # NiFi
+  # ────────────────────────────────────────────────────────
+  nifi:
+    image: apache/nifi:1.25.0
+    container_name: nifi
+    depends_on:
+      kafka:
+        condition: service_healthy
+    ports:
+      - "8443:8443"
+    environment:
+      SINGLE_USER_CREDENTIALS_USERNAME: admin
+      SINGLE_USER_CREDENTIALS_PASSWORD: admin_password_change_me
+    volumes:
+      - nifi-data:/opt/nifi/nifi-current/data
+      - ./infra/nifi:/opt/nifi/nifi-current/conf/templates:ro
+    networks: [iot-net]
+    restart: unless-stopped
+
+  # ────────────────────────────────────────────────────────
+  # Camera ingest  (Python / OpenCV RTSP -> Kafka)
+  # ────────────────────────────────────────────────────────
+  camera-ingest:
+    build:
+      context: ./camera_ingest
+      dockerfile: Dockerfile
+    container_name: camera-ingest
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      RTSP_URL: ${RTSP_URL:-rtsp://192.168.1.100:554/stream1}
+      DEVICE_ID: ${DEVICE_ID:-line1-cam01}
+      CAMERA_ID: ${CAMERA_ID:-cam01}
+      CAPTURE_INTERVAL_MS: ${CAPTURE_INTERVAL_MS:-500}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_OUTPUT_TOPIC: camera.images
+    networks: [iot-net]
+    restart: unless-stopped
+
+  # ────────────────────────────────────────────────────────
+  # AI Inference  (EfficientNet-B0 Kafka consumer)
+  # ────────────────────────────────────────────────────────
+  ai-inference:
+    build:
+      context: ./ai_inference
+      dockerfile: Dockerfile
+    container_name: ai-inference
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_INPUT_TOPIC: camera.images
+      KAFKA_OUTPUT_TOPIC: ai.inspection.results
+      MODEL_PATH: weights/efficientnet_b0_inspection.pth
+      MODEL_NUM_CLASSES: ${MODEL_NUM_CLASSES:-4}
+      CLASS_NAMES: ${CLASS_NAMES:-OK,scratch,dent,stain}
+      CONFIDENCE_THRESHOLD: ${CONFIDENCE_THRESHOLD:-0.70}
+    volumes:
+      - ./ai_inference/weights:/app/weights:ro
+    networks: [iot-net]
+    restart: unless-stopped
+
+  # ────────────────────────────────────────────────────────
+  # Spark Aggregator  (window stats + HTTP alert + Postgres)
+  # ────────────────────────────────────────────────────────
+  spark-agg:
+    build:
+      context: ./spark_aggregator
+      dockerfile: Dockerfile
+    container_name: spark-agg
+    depends_on:
+      kafka:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_INPUT_TOPIC: ai.inspection.results
+      SPARK_MASTER: local[2]
+      SPARK_CHECKPOINT_DIR: /tmp/spark_checkpoint
+      WINDOW_DURATION: "1 minute"
+      WATERMARK_DELAY: "30 seconds"
+      TRIGGER_INTERVAL: "10 seconds"
+      NG_RATE_THRESHOLD: ${NG_RATE_THRESHOLD:-0.05}
+      MIN_INSPECTION_COUNT: ${MIN_INSPECTION_COUNT:-5}
+      ALERT_ENDPOINT_URL: http://api-server:8080/api/alerts
+      POSTGRES_URL: jdbc:postgresql://postgres:5432/iot_inspection
+      POSTGRES_USER: iot
+      POSTGRES_PASSWORD: iot
+    networks: [iot-net]
+    restart: unless-stopped
+
+  # ────────────────────────────────────────────────────────
+  # API Server  (FastAPI)
+  # ────────────────────────────────────────────────────────
+  api-server:
+    build:
+      context: ./api_server
+      dockerfile: Dockerfile
+    container_name: api-server
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+asyncpg://iot:iot@postgres:5432/iot_inspection
+      API_HOST: 0.0.0.0
+      API_PORT: "8080"
+      CORS_ORIGINS: "*"
+    ports:
+      - "8080:8080"
+    networks: [iot-net]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+# ============================================================
+# Volumes
+# ============================================================
+volumes:
+  zookeeper-data:
+  zookeeper-log:
+  kafka-data:
+  postgres-data:
+  nifi-data:
+
+# ============================================================
+# Network
+# ============================================================
+networks:
+  iot-net:
+    driver: bridge
