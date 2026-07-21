@@ -67,7 +67,7 @@ def _split_list(items: list, train_r: float, val_r: float) -> tuple[list, list, 
 def run(input_dir: Path, output_dir: Path, seed: int) -> None:
     images = _collect_images(input_dir)
     if not images:
-        raise SystemExit(f"No images found in {input_dir}")
+        raise ValueError(f"No images found in {input_dir}")
 
     total_by_split: dict[str, int] = defaultdict(int)
 
@@ -97,7 +97,7 @@ def run(input_dir: Path, output_dir: Path, seed: int) -> None:
         )
 
     logger.info(
-        "Split complete → %s  (train=%d  val=%d  test=%d)",
+        "Split complete -> %s  (train=%d  val=%d  test=%d)",
         output_dir,
         total_by_split["train"],
         total_by_split["val"],

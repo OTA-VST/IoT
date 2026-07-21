@@ -5,23 +5,23 @@ Executes the full dataset preparation and model fine-tuning workflow
 in a single command.  Each step can be individually skipped.
 
 Steps (in order):
-  1. collect    – Collect raw frames from Kafka → raw_images/
-  2. convert    – Convert annotations (CVAT XML / LabelImg / CSV) → dataset/all/
-  3. augment    – Offline augmentation for minority NG classes
-  4. split      – Stratified train / val / test split
-  5. validate   – Class balance, leakage and corruption check
-  6. train      – Fine-tune EfficientNet-B0
+  1. collect   - Collect raw frames from Kafka -> raw_images/
+  2. convert   - Convert annotations (CVAT XML / LabelImg / CSV) -> dataset/all/
+  3. augment   - Offline augmentation for minority NG classes
+  4. split     - Stratified train / val / test split
+  5. validate  - Class balance, leakage and corruption check
+  6. train     - Fine-tune EfficientNet-B0
 
 Usage examples:
 
   # Full pipeline (requires Kafka, annotation file, and GPU recommended)
-  python run_pipeline.py \\
-      --collect_max_frames 2000 \\
-      --convert_format cvat_xml --convert_input annotations.xml \\
+  python run_pipeline.py
+      --collect_max_frames 2000
+      --convert_format cvat_xml --convert_input annotations.xml
       --train_epochs 20
 
   # Skip collection (already have raw_images/) and go from convert onward
-  python run_pipeline.py --skip collect \\
+  python run_pipeline.py --skip collect
       --convert_format labelimg --convert_input manifest.txt
 
   # Only split + validate (images already annotated and in dataset/all/)
@@ -31,7 +31,7 @@ Usage examples:
   python run_pipeline.py --only validate --verbose
 
   # Full pipeline minus training
-  python run_pipeline.py --skip train \\
+  python run_pipeline.py --skip train
       --convert_format flat_csv --convert_input labels.csv
 """
 
@@ -114,7 +114,7 @@ def _run_convert(args: argparse.Namespace) -> None:
     else:
         count = _convert_flat_csv(input_path, output_dir)
 
-    _log.info("Converted %d images → %s", count, output_dir)
+    _log.info("Converted %d images -> %s", count, output_dir)
     for cls in _CN:
         n = len(list((output_dir / cls).glob("*"))) if (output_dir / cls).exists() else 0
         _log.info("  %-12s : %d", cls, n)
@@ -143,7 +143,7 @@ def _run_validate(args: argparse.Namespace) -> None:
     from validate_dataset import report_flat, report_splits
     dataset_dir = Path(args.split_output_dir)
     if not dataset_dir.is_dir():
-        logger.warning("Dataset dir '%s' not found – skipping validate", dataset_dir)
+        logger.warning("Dataset dir '%s' not found - skipping validate", dataset_dir)
         return
     report_flat(dataset_dir, args.verbose)
     report_splits(dataset_dir, args.verbose)
@@ -160,7 +160,7 @@ def _run_train(args: argparse.Namespace) -> None:
     cmd = [
         sys.executable,
         str(train_script),
-        "--data_dir", str(Path(args.split_output_dir)),
+        "--data_dir", str(Path(args.split_output_dir).resolve()),
         "--output", str(args.train_output),
         "--epochs", str(args.train_epochs),
         "--batch_size", str(args.train_batch_size),
@@ -168,7 +168,7 @@ def _run_train(args: argparse.Namespace) -> None:
         "--workers", str(args.train_workers),
     ]
     logger.info("Launching: %s", " ".join(cmd))
-    result = subprocess.run(cmd, check=False)
+    result = subprocess.run(cmd, check=False, cwd=str(train_script.parent))
     if result.returncode != 0:
         raise RuntimeError(f"train_sample.py exited with code {result.returncode}")
 
@@ -192,26 +192,26 @@ def run_pipeline(steps: list[str], args: argparse.Namespace) -> None:
     results: dict[str, str] = {}
 
     logger.info("")
-    logger.info("┌─────────────────────────────────────────┐")
-    logger.info("│  Dataset & Training Pipeline             │")
-    logger.info("│  Steps: %-32s│", " → ".join(steps))
-    logger.info("└─────────────────────────────────────────┘")
+    logger.info("+------------------------------------------+")
+    logger.info("|  Dataset & Training Pipeline             |")
+    logger.info("|  Steps: %-32s|", " -> ".join(steps))
+    logger.info("+------------------------------------------+")
 
     for i, step in enumerate(steps, 1):
         logger.info("")
-        logger.info("━━━━  Step %d/%d: %s  ━━━━━━━━━━━━━━━━━━━━", i, total, step.upper())
+        logger.info("----  Step %d/%d: %s  ----", i, total, step.upper())
         t0 = time.monotonic()
         try:
             _STEP_FN[step](args)
             elapsed = time.monotonic() - t0
-            results[step] = f"✓  {elapsed:.1f}s"
+            results[step] = f"OK  {elapsed:.1f}s"
             logger.info("Step '%s' completed in %.1fs", step, elapsed)
         except KeyboardInterrupt:
-            results[step] = "⚠  interrupted"
+            results[step] = "WARN  interrupted"
             logger.warning("Step '%s' interrupted by user.", step)
             break
         except Exception as exc:
-            results[step] = f"✗  {exc}"
+            results[step] = f"FAIL  {exc}"
             logger.error("Step '%s' FAILED: %s", step, exc, exc_info=True)
             if not args.continue_on_error:
                 logger.error("Aborting pipeline. Use --continue_on_error to skip failures.")
@@ -219,13 +219,13 @@ def run_pipeline(steps: list[str], args: argparse.Namespace) -> None:
 
     # Final summary
     logger.info("")
-    logger.info("━━━━  Pipeline Summary  ━━━━━━━━━━━━━━━━━━━━")
+    logger.info("----  Pipeline Summary  ----------------------")
     for step in steps:
-        status = results.get(step, "–  skipped/not reached")
+        status = results.get(step, "-  skipped/not reached")
         logger.info("  %-12s  %s", step, status)
-    logger.info("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
+    logger.info("---------------------------------------------")
 
-    failed = [s for s, r in results.items() if r.startswith("✗")]
+    failed = [s for s, r in results.items() if r.startswith("FAIL")]
     if failed:
         sys.exit(1)
 

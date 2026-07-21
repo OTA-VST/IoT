@@ -71,7 +71,7 @@ def _file_hash(path: Path) -> str:
 def report_flat(dataset_dir: Path, verbose: bool) -> None:
     all_dir = dataset_dir / "all"
     if not all_dir.is_dir():
-        logger.info("'all/' directory not found – skipping flat check")
+        logger.info("'all/' directory not found - skipping flat check")
         return
 
     logger.info("=" * 60)
@@ -153,7 +153,7 @@ def report_splits(dataset_dir: Path, verbose: bool) -> None:
         logger.warning("  %d duplicate filenames found across splits! (data leakage risk)", len(leaks))
         if verbose:
             for name, splits in list(leaks.items())[:10]:
-                logger.warning("    %s → %s", name, dict(splits))
+                logger.warning("    %s -> %s", name, dict(splits))
     else:
         logger.info("  No filename duplicates across splits. ✓")
 

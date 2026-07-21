@@ -55,7 +55,7 @@ def run(max_frames: int, interval_s: float, output_dir: str) -> None:
         }
     )
     consumer.subscribe([KAFKA_TOPIC])
-    logger.info("Collecting frames from topic '%s' → %s", KAFKA_TOPIC, output_dir)
+    logger.info("Collecting frames from topic '%s' -> %s", KAFKA_TOPIC, output_dir)
 
     running = True
     saved: dict[str, int] = {}   # device_id → count

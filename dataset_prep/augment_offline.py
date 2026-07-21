@@ -65,11 +65,11 @@ def augment_class(cls_dir: Path, target: int, seed: int) -> int:
     existing = len(list(cls_dir.glob("*.jpg")) + list(cls_dir.glob("*.png")))
     needed = max(0, target - existing)
     if needed == 0:
-        logger.info("%-12s already has %d images (≥ target %d) – skip",
+        logger.info("%-12s already has %d images (>= target %d) - skip",
                     cls_dir.name, existing, target)
         return 0
 
-    logger.info("%-12s : %d → %d  (generating %d augmented images)",
+    logger.info("%-12s : %d -> %d  (generating %d augmented images)",
                 cls_dir.name, existing, target, needed)
 
     random.seed(seed)
@@ -100,7 +100,7 @@ def run(target: int, classes: list[str], input_dir: Path, seed: int) -> None:
     for cls in classes:
         cls_dir = input_dir / cls
         if not cls_dir.is_dir():
-            logger.warning("Directory not found: %s – skipping", cls_dir)
+            logger.warning("Directory not found: %s - skipping", cls_dir)
             continue
         total_generated += augment_class(cls_dir, target, seed)
 

@@ -50,7 +50,7 @@ def _copy_image(src: Path, label: str, output_dir: Path) -> bool:
     """Copy *src* into output_dir/<label>/. Returns True on success."""
     label = label.strip()
     if label not in CLASS_NAMES:
-        logger.warning("Unknown class '%s' for %s – skipping", label, src.name)
+        logger.warning("Unknown class '%s' for %s - skipping", label, src.name)
         return False
     dest_dir = output_dir / label
     dest_dir.mkdir(parents=True, exist_ok=True)
@@ -85,7 +85,7 @@ def _convert_cvat_xml(xml_path: Path, images_dir: Path, output_dir: Path) -> int
         name: str = image_elem.get("name", "")
         tag_elem = image_elem.find("tag")
         if tag_elem is None:
-            logger.debug("No tag for %s – skipping", name)
+            logger.debug("No tag for %s - skipping", name)
             continue
         label: str = tag_elem.get("label", "")
         src = images_dir / name
@@ -192,7 +192,7 @@ def main() -> None:
     else:
         count = _convert_flat_csv(input_path, output_dir)
 
-    logger.info("Converted %d images → %s", count, output_dir)
+    logger.info("Converted %d images -> %s", count, output_dir)
 
     # Print class counts
     for cls in CLASS_NAMES:
