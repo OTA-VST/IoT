@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "dgSpecHash": "OhpIah4jiCs=",
+  "success": true,
+  "projectFilePath": "C:\\Git\\IoT\\poc\\ModbusLoopback\\ModbusLoopback.csproj",
+  "expectedPackageFiles": [
+    "C:\\Users\\m.ota_vst\\.nuget\\packages\\nmodbus\\3.0.81\\nmodbus.3.0.81.nupkg.sha512"
+  ],
+  "logs": []
+}
