@@ -20,6 +20,11 @@ SPARK_MASTER: str = os.getenv("SPARK_MASTER", "local[*]")
 # Checkpoint directory (use HDFS / S3 path in production)
 SPARK_CHECKPOINT_DIR: str = os.getenv("SPARK_CHECKPOINT_DIR", "/tmp/spark_checkpoint")
 
+# Separate checkpoint for inspection_results write stream
+SPARK_CHECKPOINT_DIR_RESULTS: str = os.getenv(
+    "SPARK_CHECKPOINT_DIR_RESULTS", "/tmp/spark_checkpoint_results"
+)
+
 # Processing watermark tolerance (late-arriving data)
 WATERMARK_DELAY: str = os.getenv("WATERMARK_DELAY", "30 seconds")
 

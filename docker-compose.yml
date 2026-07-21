@@ -116,7 +116,7 @@ services:
       SINGLE_USER_CREDENTIALS_PASSWORD: admin_password_change_me
     volumes:
       - nifi-data:/opt/nifi/nifi-current/data
-      - ./infra/nifi:/opt/nifi/nifi-current/conf/templates:ro
+      - ./camera_ingest/nifi:/opt/nifi/nifi-current/conf/templates:ro
     networks: [iot-net]
     restart: unless-stopped
 

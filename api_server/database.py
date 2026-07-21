@@ -11,17 +11,22 @@ from sqlalchemy import (
     DateTime,
     Index,
     Integer,
+    JSON,
     Numeric,
     String,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
 
 from config import DATABASE_URL
 
-engine = create_async_engine(DATABASE_URL, pool_size=10, max_overflow=5, echo=False)
+_is_sqlite = DATABASE_URL.startswith("sqlite")
+engine = create_async_engine(
+    DATABASE_URL,
+    echo=False,
+    **({} if _is_sqlite else {"pool_size": 10, "max_overflow": 5}),
+)
 AsyncSessionLocal = async_sessionmaker(engine, expire_on_commit=False)
 
 
@@ -59,7 +64,7 @@ class InspectionAlert(Base):
     ng_count           = Column(Integer, nullable=False)
     ng_rate            = Column(Numeric(6, 4), nullable=False)
     ng_rate_threshold  = Column(Numeric(6, 4), nullable=False)
-    defect_breakdown   = Column(JSONB)
+    defect_breakdown   = Column(JSON)
     created_at         = Column(DateTime(timezone=True), nullable=False,
                                 server_default=text("NOW()"))
 

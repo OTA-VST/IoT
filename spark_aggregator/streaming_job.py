@@ -49,6 +49,7 @@ from config import (
     POSTGRES_USER,
     SPARK_APP_NAME,
     SPARK_CHECKPOINT_DIR,
+    SPARK_CHECKPOINT_DIR_RESULTS,
     SPARK_MASTER,
     TRIGGER_INTERVAL,
     WATERMARK_DELAY,
@@ -88,6 +89,42 @@ _JDBC_OPTS = {
     "password": POSTGRES_PASSWORD,
     "driver":   "org.postgresql.Driver",
 }
+
+
+# ---------------------------------------------------------------------------
+# foreachBatch handler - write raw inspection results to PostgreSQL
+# ---------------------------------------------------------------------------
+
+def _write_results_batch(batch_df: DataFrame, batch_id: int) -> None:
+    """
+    Write individual inspection results from the parsed stream to
+    the inspection_results table.
+    """
+    if batch_df.isEmpty():
+        return
+    try:
+        write_df = batch_df.select(
+            "device_id",
+            "camera_id",
+            "line_id",
+            F.to_timestamp("timestamp_captured").alias("timestamp_captured"),
+            F.col("event_time").alias("timestamp_inferred"),
+            "result",
+            "defect_class",
+            F.col("confidence").cast("decimal(6,4)").alias("confidence"),
+            "needs_review",
+        )
+        write_df.write.format("jdbc") \
+            .options(**_JDBC_OPTS) \
+            .option("dbtable", "inspection_results") \
+            .option("numPartitions", "1") \
+            .mode("append") \
+            .save()
+        logger.debug("Wrote %d inspection results (batch %d)", write_df.count(), batch_id)
+    except Exception as exc:
+        logger.error(
+            "PostgreSQL write (inspection_results) failed for batch %d: %s", batch_id, exc
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -136,15 +173,29 @@ def _process_batch(batch_df: DataFrame, batch_id: int) -> None:
             )
 
     # Write window stats to PostgreSQL (all rows, not just alerting ones)
+    # Fix ②: convert MapType defect_breakdown to JSON string for JSONB column
+    # Fix ③: add missing ng_rate_threshold and alert_type columns
     try:
-        batch_df.write.format("jdbc") \
+        write_df = (
+            batch_df
+            .withColumn("alert_type", F.lit("NG_RATE_EXCEEDED"))
+            .withColumn("ng_rate_threshold", F.lit(NG_RATE_THRESHOLD))
+            .withColumn("defect_breakdown", F.to_json(F.col("defect_breakdown")))
+            .select(
+                "alert_type", "line_id", "device_id",
+                "window_start", "window_end",
+                "total_count", "ng_count", "ng_rate",
+                "ng_rate_threshold", "defect_breakdown",
+            )
+        )
+        write_df.write.format("jdbc") \
             .options(**_JDBC_OPTS) \
             .option("dbtable", "inspection_alerts") \
             .option("numPartitions", "1") \
             .mode("append") \
             .save()
     except Exception as exc:
-        logger.error("PostgreSQL write failed for batch %d: %s", batch_id, exc)
+        logger.error("PostgreSQL write (inspection_alerts) failed for batch %d: %s", batch_id, exc)
 
 
 # ---------------------------------------------------------------------------
@@ -242,7 +293,7 @@ def run() -> None:
         )
     )
 
-    # ---- Write stream via foreachBatch ----------------------------------
+    # ---- Write stream via foreachBatch (aggregated → inspection_alerts) ----
     query = (
         aggregated.writeStream
         .outputMode("update")
@@ -252,12 +303,23 @@ def run() -> None:
         .start()
     )
 
+    # ---- Write stream via foreachBatch (raw parsed → inspection_results) ----
+    results_query = (
+        parsed.writeStream
+        .outputMode("append")
+        .trigger(processingTime=TRIGGER_INTERVAL)
+        .option("checkpointLocation", SPARK_CHECKPOINT_DIR_RESULTS)
+        .foreachBatch(_write_results_batch)
+        .start()
+    )
+
     logger.info(
-        "Streaming query started. Consuming '%s' from %s",
+        "Streaming queries started. Consuming '%s' from %s",
         KAFKA_INPUT_TOPIC,
         KAFKA_BOOTSTRAP_SERVERS,
     )
-    query.awaitTermination()
+    # Block until either query terminates (or fails)
+    query.sparkSession.streams.awaitAnyTermination()
 
 
 if __name__ == "__main__":

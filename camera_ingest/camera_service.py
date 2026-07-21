@@ -1,13 +1,13 @@
 """
-RTSP Camera → Kafka Ingestion Service.
+RTSP Camera -> Kafka Ingestion Service.
 
 Pipeline:
   RTSP stream (カメラ)
-      → OpenCV VideoCapture
-      → JPEG encode
-      → base64 encode
-      → JSON envelope
-      → Kafka [camera.images]
+      -> OpenCV VideoCapture
+      -> JPEG encode
+      -> base64 encode
+      -> JSON envelope
+      -> Kafka [camera.images]
 
 Output message schema (consumed by ai_inference/inference.py):
   {
@@ -42,7 +42,7 @@ from config import (
 
 logging.basicConfig(
     level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(name)s – %(message)s",
+    format="%(asctime)s [%(levelname)s] %(name)s - %(message)s",
 )
 logger = logging.getLogger(__name__)
 
@@ -101,7 +101,7 @@ def run() -> None:
 
     def _shutdown(sig, _frame) -> None:
         nonlocal running
-        logger.info("Received signal %s – shutting down…", sig)
+        logger.info("Received signal %s - shutting down...", sig)
         running = False
 
     signal.signal(signal.SIGINT, _shutdown)
@@ -114,13 +114,13 @@ def run() -> None:
         while running:
             # ---- (re)connect ------------------------------------------------
             if cap is None or not cap.isOpened():
-                logger.info("Connecting to RTSP stream…")
+                logger.info("Connecting to RTSP stream...")
                 cap = _open_capture(RTSP_URL)
 
                 if not cap.isOpened():
                     reconnect_count += 1
                     logger.warning(
-                        "Connection failed (attempt %d/%d). Retrying in %.0fs…",
+                        "Connection failed (attempt %d/%d). Retrying in %.0fs...",
                         reconnect_count, MAX_RECONNECT_ATTEMPTS, RECONNECT_DELAY_S,
                     )
                     if reconnect_count >= MAX_RECONNECT_ATTEMPTS:
@@ -138,7 +138,7 @@ def run() -> None:
             ret, frame = cap.read()
 
             if not ret or frame is None:
-                logger.warning("Frame read failed – reconnecting…")
+                logger.warning("Frame read failed - reconnecting...")
                 cap.release()
                 cap = None
                 continue
@@ -158,7 +158,7 @@ def run() -> None:
 
                 if published % 100 == 0:
                     logger.info(
-                        "Stats – published: %d, errors: %d, frame: %dx%d",
+                        "Stats - published: %d, errors: %d, frame: %dx%d",
                         published, errors, frame.shape[1], frame.shape[0],
                     )
 
@@ -176,7 +176,7 @@ def run() -> None:
         if cap and cap.isOpened():
             cap.release()
         producer.flush()
-        logger.info("Shutdown complete – published=%d, errors=%d", published, errors)
+        logger.info("Shutdown complete - published=%d, errors=%d", published, errors)
 
 
 if __name__ == "__main__":

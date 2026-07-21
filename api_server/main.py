@@ -2,6 +2,7 @@
 FastAPI application entry point.
 """
 import logging
+from contextlib import asynccontextmanager
 
 import uvicorn
 from fastapi import FastAPI
@@ -17,10 +18,23 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Application lifespan: run startup logic, yield, then shutdown."""
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    logger.info("Database tables verified / created.")
+    yield
+    await engine.dispose()
+    logger.info("Database engine disposed.")
+
+
 app = FastAPI(
     title="IoT Inspection API",
     description="AI visual inspection results, alerts, and line statistics",
     version="1.0.0",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
@@ -34,13 +48,6 @@ app.add_middleware(
 app.include_router(alerts.router)
 app.include_router(inspections.router)
 app.include_router(stats.router)
-
-
-@app.on_event("startup")
-async def on_startup() -> None:
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-    logger.info("Database tables verified / created.")
 
 
 @app.get("/health", tags=["health"])
