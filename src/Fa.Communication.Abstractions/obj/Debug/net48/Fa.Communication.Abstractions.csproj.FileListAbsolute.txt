@@ -1,0 +1,10 @@
+C:\Git\IoT\src\Fa.Communication.Abstractions\bin\Debug\net48\Fa.Communication.Abstractions.dll
+C:\Git\IoT\src\Fa.Communication.Abstractions\bin\Debug\net48\Fa.Communication.Abstractions.pdb
+C:\Git\IoT\src\Fa.Communication.Abstractions\obj\Debug\net48\Fa.Communication.Abstractions.csproj.AssemblyReference.cache
+C:\Git\IoT\src\Fa.Communication.Abstractions\obj\Debug\net48\Fa.Communication.Abstractions.GeneratedMSBuildEditorConfig.editorconfig
+C:\Git\IoT\src\Fa.Communication.Abstractions\obj\Debug\net48\Fa.Communication.Abstractions.AssemblyInfoInputs.cache
+C:\Git\IoT\src\Fa.Communication.Abstractions\obj\Debug\net48\Fa.Communication.Abstractions.AssemblyInfo.cs
+C:\Git\IoT\src\Fa.Communication.Abstractions\obj\Debug\net48\Fa.Communication.Abstractions.csproj.CoreCompileInputs.cache
+C:\Git\IoT\src\Fa.Communication.Abstractions\obj\Debug\net48\Fa.Communication.Abstractions.sourcelink.json
+C:\Git\IoT\src\Fa.Communication.Abstractions\obj\Debug\net48\Fa.Communication.Abstractions.dll
+C:\Git\IoT\src\Fa.Communication.Abstractions\obj\Debug\net48\Fa.Communication.Abstractions.pdb

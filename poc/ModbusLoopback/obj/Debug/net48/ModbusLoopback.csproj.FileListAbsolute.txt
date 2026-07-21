@@ -1,0 +1,13 @@
+C:\Git\IoT\poc\ModbusLoopback\bin\Debug\net48\ModbusLoopback.exe.config
+C:\Git\IoT\poc\ModbusLoopback\bin\Debug\net48\ModbusLoopback.exe
+C:\Git\IoT\poc\ModbusLoopback\bin\Debug\net48\ModbusLoopback.pdb
+C:\Git\IoT\poc\ModbusLoopback\bin\Debug\net48\NModbus.dll
+C:\Git\IoT\poc\ModbusLoopback\obj\Debug\net48\ModbusLoopback.csproj.AssemblyReference.cache
+C:\Git\IoT\poc\ModbusLoopback\obj\Debug\net48\ModbusLoopback.GeneratedMSBuildEditorConfig.editorconfig
+C:\Git\IoT\poc\ModbusLoopback\obj\Debug\net48\ModbusLoopback.AssemblyInfoInputs.cache
+C:\Git\IoT\poc\ModbusLoopback\obj\Debug\net48\ModbusLoopback.AssemblyInfo.cs
+C:\Git\IoT\poc\ModbusLoopback\obj\Debug\net48\ModbusLoopback.csproj.CoreCompileInputs.cache
+C:\Git\IoT\poc\ModbusLoopback\obj\Debug\net48\ModbusLoopback.sourcelink.json
+C:\Git\IoT\poc\ModbusLoopback\obj\Debug\net48\ModbusLo.EDCB3B75.Up2Date
+C:\Git\IoT\poc\ModbusLoopback\obj\Debug\net48\ModbusLoopback.exe
+C:\Git\IoT\poc\ModbusLoopback\obj\Debug\net48\ModbusLoopback.pdb
