@@ -12,6 +12,7 @@ version: "3.9"
 #   spark-agg       - ai.inspection.results -> NG-rate -> HTTP alert + Postgres
 #   api-server      - REST API (FastAPI) - alert receiver + query
 #   postgres        - Persistent store for inspection results and alerts
+#   superset        - BI dashboard (http://localhost:8088)
 # ============================================================
 
 services:
@@ -220,6 +221,34 @@ services:
       timeout: 5s
       retries: 5
 
+  # ────────────────────────────────────────────────────────
+  # Superset  (BI dashboard)
+  # ────────────────────────────────────────────────────────
+  superset:
+    build:
+      context: ./infra/superset
+      dockerfile: Dockerfile
+    image: iot-superset:local
+    container_name: iot-superset
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SUPERSET_SECRET_KEY: iot-superset-dev-secret-key-change-me-1234567890
+      SUPERSET_LOAD_EXAMPLES: "no"
+      # provision.py 用 (setup.sh から参照)
+      PG_HOST: postgres
+      PG_PORT: "5432"
+      PG_DB: iot_inspection
+      PG_USER: iot
+      PG_PASSWORD: iot
+    ports:
+      - "8088:8088"
+    volumes:
+      - superset-home:/app/superset_home
+    networks: [iot-net]
+    restart: unless-stopped
+
 # ============================================================
 # Volumes
 # ============================================================
@@ -229,6 +258,7 @@ volumes:
   kafka-data:
   postgres-data:
   nifi-data:
+  superset-home:
 
 # ============================================================
 # Network
