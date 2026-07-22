@@ -19,6 +19,7 @@ def patch_config(monkeypatch):
     cfg.ALERT_MAX_RETRIES = 3
     cfg.ALERT_RETRY_BACKOFF_S = 0.0   # no sleep in tests
     cfg.NG_RATE_THRESHOLD = 0.05
+    cfg.API_KEY = ""
     sys.modules["config"] = cfg
     yield
     sys.modules.pop("config", None)

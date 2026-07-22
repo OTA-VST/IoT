@@ -39,6 +39,8 @@ CONFIDENCE_THRESHOLD: float = float(os.getenv("CONFIDENCE_THRESHOLD", "0.70"))
 # Set to empty string to disable direct API writes (Spark JDBC path only)
 API_SERVER_URL: str = os.getenv("API_SERVER_URL", "http://api-server:8080")
 API_POST_TIMEOUT_S: float = float(os.getenv("API_POST_TIMEOUT_S", "2.0"))
+# API authentication key (must match API_KEY on api-server; empty = disabled)
+API_KEY: str = os.getenv("API_KEY", "")
 
 # ---------------------------------------------------------------------------
 # Dead Letter Queue

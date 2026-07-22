@@ -160,6 +160,8 @@ services:
       MODEL_NUM_CLASSES: ${MODEL_NUM_CLASSES:-4}
       CLASS_NAMES: ${CLASS_NAMES:-OK,scratch,dent,stain}
       CONFIDENCE_THRESHOLD: ${CONFIDENCE_THRESHOLD:-0.70}
+      API_SERVER_URL: http://api-server:8080
+      API_KEY: ${API_KEY:-}
     volumes:
       - ./ai_inference/weights:/app/weights:ro
     networks: [iot-net]
@@ -192,6 +194,7 @@ services:
       POSTGRES_URL: jdbc:postgresql://postgres:5432/iot_inspection
       POSTGRES_USER: iot
       POSTGRES_PASSWORD: iot
+      API_KEY: ${API_KEY:-}
     networks: [iot-net]
     restart: unless-stopped
 
@@ -211,6 +214,7 @@ services:
       API_HOST: 0.0.0.0
       API_PORT: "8080"
       CORS_ORIGINS: "*"
+      API_KEY: ${API_KEY:-}
     ports:
       - "8080:8080"
     networks: [iot-net]

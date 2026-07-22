@@ -8,13 +8,14 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from auth import verify_api_key
 from database import InspectionAlert, get_session
 from models import AlertIn, AlertOut, PagedResponse
 
 router = APIRouter(prefix="/api/alerts", tags=["alerts"])
 
 
-@router.post("", status_code=201, response_model=AlertOut)
+@router.post("", status_code=201, response_model=AlertOut, dependencies=[Depends(verify_api_key)])
 async def receive_alert(
     body: AlertIn,
     session: AsyncSession = Depends(get_session),

@@ -52,6 +52,8 @@ ALERT_ENDPOINT_URL: str = os.getenv(
 ALERT_ENDPOINT_TIMEOUT_S: float = float(os.getenv("ALERT_ENDPOINT_TIMEOUT_S", "5.0"))
 ALERT_MAX_RETRIES: int = int(os.getenv("ALERT_MAX_RETRIES", "3"))
 ALERT_RETRY_BACKOFF_S: float = float(os.getenv("ALERT_RETRY_BACKOFF_S", "1.0"))
+# API authentication key (must match API_KEY on api-server; empty = disabled)
+API_KEY: str = os.getenv("API_KEY", "")
 
 # ---------------------------------------------------------------------------
 # PostgreSQL (JDBC)

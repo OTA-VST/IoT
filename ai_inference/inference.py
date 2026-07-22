@@ -42,6 +42,7 @@ from confluent_kafka import Consumer, KafkaError, KafkaException, Producer
 from PIL import Image
 
 from config import (
+    API_KEY,
     API_POST_TIMEOUT_S,
     API_SERVER_URL,
     CLASS_NAMES,
@@ -139,9 +140,13 @@ def _post_result(result: dict[str, Any]) -> None:
     if not API_SERVER_URL:
         return
     try:
+        headers: dict[str, str] = {"Content-Type": "application/json"}
+        if API_KEY:
+            headers["X-Api-Key"] = API_KEY
         resp = requests.post(
             f"{API_SERVER_URL}/api/inspections",
             json=result,
+            headers=headers,
             timeout=API_POST_TIMEOUT_S,
         )
         resp.raise_for_status()

@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from auth import verify_api_key
 from database import InspectionResult, get_session
 from models import InspectionIn, InspectionOut, PagedResponse
 
@@ -28,7 +29,7 @@ def _parse_dt(s: str | None) -> datetime | None:
         return None
 
 
-@router.post("", status_code=201, response_model=InspectionOut)
+@router.post("", status_code=201, response_model=InspectionOut, dependencies=[Depends(verify_api_key)])
 async def create_inspection(
     body: InspectionIn,
     session: AsyncSession = Depends(get_session),

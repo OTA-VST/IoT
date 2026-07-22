@@ -30,6 +30,7 @@ from config import (
     ALERT_ENDPOINT_URL,
     ALERT_MAX_RETRIES,
     ALERT_RETRY_BACKOFF_S,
+    API_KEY,
     NG_RATE_THRESHOLD,
 )
 
@@ -47,6 +48,8 @@ def send_alert(payload: dict[str, Any]) -> bool:
 
     body = json.dumps(payload, ensure_ascii=False, default=str)
     headers = {"Content-Type": "application/json"}
+    if API_KEY:
+        headers["X-Api-Key"] = API_KEY
 
     for attempt in range(1, ALERT_MAX_RETRIES + 1):
         try:
