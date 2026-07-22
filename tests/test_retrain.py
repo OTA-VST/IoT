@@ -37,12 +37,13 @@ def _load_monitor(webhook_url: str = "", threshold: int = 5, interval: int = 0):
     config_stub.RETRAIN_CHECK_INTERVAL_S = interval
     sys.modules["config"] = config_stub
 
-    # Stub sqlalchemy if not installed
-    if "sqlalchemy" not in sys.modules:
-        sa_stub = types.ModuleType("sqlalchemy")
-        sa_stub.func = MagicMock()
-        sa_stub.select = MagicMock()
-        sys.modules["sqlalchemy"] = sa_stub
+    # Always stub sqlalchemy so that real SQLAlchemy (installed for api_server)
+    # does not interfere when select/func are used with MagicMock tables.
+    _orig_sqlalchemy = sys.modules.get("sqlalchemy")
+    sa_stub = types.ModuleType("sqlalchemy")
+    sa_stub.func = MagicMock()
+    sa_stub.select = MagicMock()
+    sys.modules["sqlalchemy"] = sa_stub
 
     # database stub (circular import guard inside monitor)
     db_stub = types.ModuleType("database")
@@ -50,6 +51,13 @@ def _load_monitor(webhook_url: str = "", threshold: int = 5, interval: int = 0):
     sys.modules["database"] = db_stub
 
     spec.loader.exec_module(mod)
+
+    # Restore real sqlalchemy after module load (references bound to stubs are kept)
+    if _orig_sqlalchemy is not None:
+        sys.modules["sqlalchemy"] = _orig_sqlalchemy
+    else:
+        sys.modules.pop("sqlalchemy", None)
+
     # Reset in-memory state
     mod._state.update({
         "last_triggered_at": None,

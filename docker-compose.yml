@@ -72,6 +72,12 @@ services:
           --topic camera.images --partitions 3 --replication-factor 1 &&
         kafka-topics --bootstrap-server kafka:9092 --create --if-not-exists
           --topic ai.inspection.results --partitions 3 --replication-factor 1 &&
+        kafka-topics --bootstrap-server kafka:9092 --create --if-not-exists
+          --topic camera.images.dlq --partitions 1 --replication-factor 1 &&
+        kafka-topics --bootstrap-server kafka:9092 --create --if-not-exists
+          --topic camera.trigger --partitions 1 --replication-factor 1 &&
+        kafka-topics --bootstrap-server kafka:9092 --create --if-not-exists
+          --topic plc.status --partitions 1 --replication-factor 1 &&
         echo 'Topics created.'
       "
     networks: [iot-net]
@@ -117,6 +123,36 @@ services:
     volumes:
       - nifi-data:/opt/nifi/nifi-current/data
       - ./camera_ingest/nifi:/opt/nifi/nifi-current/conf/templates:ro
+    networks: [iot-net]
+    restart: unless-stopped
+
+  # ────────────────────────────────────────────────────────
+  # Modbus PLC client  (Modbus TCP -> camera.trigger)
+  # ────────────────────────────────────────────────────────
+  modbus-client:
+    build:
+      context: ./modbus_client
+      dockerfile: Dockerfile
+    container_name: modbus-client
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      MODBUS_HOST: ${MODBUS_HOST:-192.168.1.10}
+      MODBUS_PORT: ${MODBUS_PORT:-502}
+      MODBUS_UNIT_ID: ${MODBUS_UNIT_ID:-1}
+      TRIGGER_COIL_ADDRESS: ${TRIGGER_COIL_ADDRESS:-0}
+      PRODUCT_TYPE_REGISTER: ${PRODUCT_TYPE_REGISTER:-100}
+      POLL_INTERVAL_MS: ${POLL_INTERVAL_MS:-50}
+      DEBOUNCE_MS: ${DEBOUNCE_MS:-500}
+      DEVICE_ID: ${DEVICE_ID:-line1-plc01}
+      LINE_ID: ${LINE_ID:-line1}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_TRIGGER_TOPIC: camera.trigger
+      KAFKA_STATUS_TOPIC: plc.status
+    extra_hosts:
+      # Allow container to reach PLC on host network
+      - "host.docker.internal:host-gateway"
     networks: [iot-net]
     restart: unless-stopped
 

@@ -1,7 +1,7 @@
 """
 SQLAlchemy async database engine and ORM models.
 """
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import AsyncGenerator
 
 from sqlalchemy import (
@@ -37,7 +37,8 @@ class Base(DeclarativeBase):
 class InspectionResult(Base):
     __tablename__ = "inspection_results"
 
-    id                 = Column(BigInteger, primary_key=True, autoincrement=True)
+    # BigInteger for PostgreSQL; Integer (rowid alias) for SQLite autoincrement
+    id                 = Column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True)
     device_id          = Column(String(64), nullable=False, index=True)
     camera_id          = Column(String(64), nullable=False)
     line_id            = Column(String(32), nullable=False, index=True)
@@ -48,13 +49,15 @@ class InspectionResult(Base):
     confidence         = Column(Numeric(6, 4), nullable=False)
     needs_review       = Column(Boolean, nullable=False, default=False)
     created_at         = Column(DateTime(timezone=True), nullable=False,
+                                default=lambda: datetime.now(timezone.utc),
                                 server_default=text("NOW()"))
 
 
 class InspectionAlert(Base):
     __tablename__ = "inspection_alerts"
 
-    id                 = Column(BigInteger, primary_key=True, autoincrement=True)
+    # BigInteger for PostgreSQL; Integer (rowid alias) for SQLite autoincrement
+    id                 = Column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True)
     alert_type         = Column(String(64), nullable=False, default="NG_RATE_EXCEEDED")
     line_id            = Column(String(32), nullable=False, index=True)
     device_id          = Column(String(64), nullable=False)
@@ -66,6 +69,7 @@ class InspectionAlert(Base):
     ng_rate_threshold  = Column(Numeric(6, 4), nullable=False)
     defect_breakdown   = Column(JSON)
     created_at         = Column(DateTime(timezone=True), nullable=False,
+                                default=lambda: datetime.now(timezone.utc),
                                 server_default=text("NOW()"))
 
 
