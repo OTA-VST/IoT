@@ -147,3 +147,30 @@ button:disabled { opacity: 0.4; cursor: default; }
 
 .loading { color: #888; padding: 1rem 0; text-align: center; }
 .error   { color: #c62828; padding: 1rem 0; text-align: center; }
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* WebSocket live indicator */
+.ws-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.75rem;
+  color: #888;
+  margin-left: auto;
+}
+
+.ws-live .dot {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: #43a047;
+  animation: pulse 2s infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}

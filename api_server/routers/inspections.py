@@ -17,6 +17,7 @@ from metrics import (
     inspection_ok_total,
 )
 from models import InspectionIn, InspectionOut, PagedResponse
+from websocket_manager import manager as ws_manager
 
 router = APIRouter(prefix="/api/inspections", tags=["inspections"])
 
@@ -73,6 +74,21 @@ async def create_inspection(
         )
     ).scalar_one()
     inspection_needs_review_total.set(needs_review_count)
+
+    # Broadcast to all connected WebSocket clients
+    await ws_manager.broadcast({
+        "type": "inspection",
+        "data": {
+            "id": record.id,
+            "line_id": record.line_id,
+            "device_id": record.device_id,
+            "result": record.result,
+            "defect_class": record.defect_class,
+            "confidence": float(record.confidence),
+            "needs_review": record.needs_review,
+            "timestamp_inferred": record.timestamp_inferred,
+        },
+    })
 
     return InspectionOut.model_validate(record)
 

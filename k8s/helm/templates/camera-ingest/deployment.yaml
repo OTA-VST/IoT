@@ -1,0 +1,34 @@
+{{- if .Values.cameraIngest.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-camera-ingest
+  namespace: {{ include "iot.namespace" . }}
+  labels:
+    {{- include "iot.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.cameraIngest.replicas }}
+  selector:
+    matchLabels:
+      {{- include "iot.selectorLabels" (dict "component" "camera-ingest" "Release" .Release) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "iot.selectorLabels" (dict "component" "camera-ingest" "Release" .Release) | nindent 8 }}
+    spec:
+      containers:
+        - name: camera-ingest
+          image: {{ include "iot.image" (dict "image" .Values.cameraIngest.image "Values" .Values) }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          env:
+            - name: KAFKA_BOOTSTRAP_SERVERS
+              value: "{{ .Release.Name }}-kafka:9092"
+            - name: RTSP_URL
+              value: {{ .Values.cameraIngest.rtspUrl | quote }}
+            - name: TRIGGER_MODE
+              value: {{ .Values.cameraIngest.triggerMode | quote }}
+            - name: CAPTURE_INTERVAL_SEC
+              value: {{ .Values.cameraIngest.captureIntervalSec | quote }}
+          resources:
+            {{- toYaml .Values.cameraIngest.resources | nindent 12 }}
+{{- end }}

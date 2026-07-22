@@ -6,7 +6,7 @@ import logging
 from contextlib import asynccontextmanager
 
 import uvicorn
-from fastapi import FastAPI
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from prometheus_fastapi_instrumentator import Instrumentator
 
@@ -15,6 +15,7 @@ from database import AsyncSessionLocal, Base, engine
 from retrain_monitor import run_monitor
 from routers import alerts, inspections, stats
 from routers import retrain
+from websocket_manager import manager as ws_manager
 
 logging.basicConfig(
     level=logging.INFO,
@@ -70,6 +71,21 @@ Instrumentator().instrument(app).expose(app, include_in_schema=False)
 @app.get("/health", tags=["health"])
 async def health() -> dict:
     return {"status": "ok"}
+
+
+@app.websocket("/ws")
+async def websocket_endpoint(websocket: WebSocket):
+    """Real-time push endpoint. Server sends inspection events; client just keeps connection open."""
+    await ws_manager.connect(websocket)
+    try:
+        while True:
+            # keepalive ping every 30 s so proxies don't close idle connections
+            await asyncio.sleep(30)
+            await websocket.send_text('{"type":"ping"}')
+    except WebSocketDisconnect:
+        await ws_manager.disconnect(websocket)
+    except Exception:
+        await ws_manager.disconnect(websocket)
 
 
 if __name__ == "__main__":

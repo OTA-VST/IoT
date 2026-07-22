@@ -1,0 +1,14 @@
+apiVersion: v2
+name: iot-inspection
+description: AI-powered visual inspection pipeline (PLC → Kafka → AI → PostgreSQL → Web UI)
+type: application
+version: 0.1.0
+appVersion: "1.0.0"
+keywords:
+  - iot
+  - inspection
+  - kafka
+  - ai
+home: https://github.com/OTA-VST/IoT
+maintainers:
+  - name: OTA-VST
