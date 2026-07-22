@@ -1,6 +1,7 @@
 """
 FastAPI application entry point.
 """
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 
@@ -10,8 +11,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from prometheus_fastapi_instrumentator import Instrumentator
 
 from config import API_HOST, API_PORT, CORS_ORIGINS
-from database import Base, engine
+from database import AsyncSessionLocal, Base, engine
+from retrain_monitor import run_monitor
 from routers import alerts, inspections, stats
+from routers import retrain
 
 logging.basicConfig(
     level=logging.INFO,
@@ -26,7 +29,16 @@ async def lifespan(app: FastAPI):
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     logger.info("Database tables verified / created.")
+
+    monitor_task = asyncio.create_task(run_monitor(AsyncSessionLocal))
+
     yield
+
+    monitor_task.cancel()
+    try:
+        await monitor_task
+    except asyncio.CancelledError:
+        pass
     await engine.dispose()
     logger.info("Database engine disposed.")
 
@@ -49,6 +61,7 @@ app.add_middleware(
 app.include_router(alerts.router)
 app.include_router(inspections.router)
 app.include_router(stats.router)
+app.include_router(retrain.router)
 
 # Expose /metrics endpoint for Prometheus scraping
 Instrumentator().instrument(app).expose(app, include_in_schema=False)
