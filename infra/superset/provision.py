@@ -36,7 +36,7 @@ import urllib.request
 BASE = os.environ.get("SUPERSET_URL", "http://localhost:8088").rstrip("/")
 USER = os.environ.get("SUPERSET_USER", "admin")
 PASSWORD = os.environ.get("SUPERSET_PASSWORD", "admin")
-PG_HOST = os.environ.get("PG_HOST", "iot-postgres")
+PG_HOST = os.environ.get("PG_HOST", "postgres")
 PG_PORT = os.environ.get("PG_PORT", "5432")
 PG_DB = os.environ.get("PG_DB", "iot_inspection")
 PG_USER = os.environ.get("PG_USER", "iot")

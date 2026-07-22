@@ -1,11 +1,11 @@
 """
-Sample fine-tuning script for the EfficientNet-B0 inspection classifier.
+Fine-tuning script for the EfficientNet-B0 inspection classifier.
 
 Usage:
     python train_sample.py \\
         --data_dir  ./dataset \\
         --output    weights/efficientnet_b0_inspection.pth \\
-        --epochs    20 \\
+        --epochs    30 \\
         --batch_size 32
 
 Dataset directory layout expected by torchvision.datasets.ImageFolder:
@@ -21,10 +21,18 @@ Dataset directory layout expected by torchvision.datasets.ImageFolder:
         scratch/
         dent/
         stain/
+
+Improvements over the original:
+  - Fixed double forward-pass bug (predictions now use saved logits)
+  - Early stopping (--patience; default 5)
+  - Per-class accuracy in final report
+  - Saves training metadata to <output>.json (class names, best val_acc, epoch)
 """
 
 import argparse
+import json
 import logging
+from collections import defaultdict
 from pathlib import Path
 
 import torch
@@ -95,6 +103,9 @@ def train(args: argparse.Namespace) -> None:
     scheduler = CosineAnnealingLR(optimizer, T_max=args.epochs)
 
     best_val_acc = 0.0
+    epochs_no_improve = 0
+    output_path = Path(args.output)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
 
     for epoch in range(1, args.epochs + 1):
         # ---- train ----
@@ -103,11 +114,12 @@ def train(args: argparse.Namespace) -> None:
         for images, labels in train_loader:
             images, labels = images.to(device), labels.to(device)
             optimizer.zero_grad()
-            loss = criterion(model(images), labels)
+            logits = model(images)                   # single forward pass
+            loss = criterion(logits, labels)
             loss.backward()
             optimizer.step()
             train_loss += loss.item() * images.size(0)
-            preds = model(images).argmax(dim=1)
+            preds = logits.argmax(dim=1)             # reuse logits (no re-forward)
             correct += (preds == labels).sum().item()
             total += images.size(0)
 
@@ -117,12 +129,19 @@ def train(args: argparse.Namespace) -> None:
         # ---- validate ----
         model.eval()
         val_correct = val_total = 0
+        # Per-class tracking
+        class_correct: dict[int, int] = defaultdict(int)
+        class_total: dict[int, int] = defaultdict(int)
         with torch.no_grad():
             for images, labels in val_loader:
                 images, labels = images.to(device), labels.to(device)
                 preds = model(images).argmax(dim=1)
                 val_correct += (preds == labels).sum().item()
                 val_total += images.size(0)
+                for lbl, pred in zip(labels.cpu().tolist(), preds.cpu().tolist()):
+                    class_total[lbl] += 1
+                    if lbl == pred:
+                        class_correct[lbl] += 1
 
         val_acc = val_correct / val_total
         logger.info(
@@ -135,22 +154,47 @@ def train(args: argparse.Namespace) -> None:
 
         if val_acc > best_val_acc:
             best_val_acc = val_acc
-            output_path = Path(args.output)
-            output_path.parent.mkdir(parents=True, exist_ok=True)
+            epochs_no_improve = 0
             torch.save(model.state_dict(), output_path)
-            logger.info("  ✓ Saved best model (val_acc=%.4f) to %s", val_acc, output_path)
+            logger.info("  Saved best model (val_acc=%.4f) -> %s", val_acc, output_path)
+        else:
+            epochs_no_improve += 1
+            if args.patience > 0 and epochs_no_improve >= args.patience:
+                logger.info(
+                    "Early stopping: no improvement for %d epochs", args.patience
+                )
+                break
 
+    # ---- final per-class accuracy ----
     logger.info("Training complete. Best val_acc=%.4f", best_val_acc)
+    for idx, cls_name in enumerate(train_dataset.classes):
+        n = class_total.get(idx, 0)
+        c = class_correct.get(idx, 0)
+        logger.info("  class %-10s  acc=%.4f  (%d/%d)", cls_name, c / n if n else 0.0, c, n)
+
+    # ---- save metadata ----
+    meta_path = output_path.with_suffix(".json")
+    meta = {
+        "classes": train_dataset.classes,
+        "num_classes": num_classes,
+        "best_val_acc": round(best_val_acc, 6),
+        "epochs_trained": epoch,
+        "model_path": str(output_path),
+    }
+    meta_path.write_text(json.dumps(meta, indent=2, ensure_ascii=False))
+    logger.info("Metadata saved -> %s", meta_path)
 
 
 def _parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description="Fine-tune EfficientNet-B0 for product inspection")
     p.add_argument("--data_dir", required=True, help="Root of ImageFolder dataset")
     p.add_argument("--output", default="weights/efficientnet_b0_inspection.pth")
-    p.add_argument("--epochs", type=int, default=20)
+    p.add_argument("--epochs", type=int, default=30)
     p.add_argument("--batch_size", type=int, default=32)
     p.add_argument("--lr", type=float, default=1e-4)
     p.add_argument("--workers", type=int, default=4)
+    p.add_argument("--patience", type=int, default=5,
+                   help="Early stopping patience (0 = disabled)")
     return p.parse_args()
 
 

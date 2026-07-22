@@ -172,8 +172,11 @@ services:
       DEVICE_ID: ${DEVICE_ID:-line1-cam01}
       CAMERA_ID: ${CAMERA_ID:-cam01}
       CAPTURE_INTERVAL_MS: ${CAPTURE_INTERVAL_MS:-500}
+      TRIGGER_MODE: ${TRIGGER_MODE:-timelapse}
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       KAFKA_OUTPUT_TOPIC: camera.images
+      KAFKA_TRIGGER_TOPIC: camera.trigger
+      KAFKA_CONSUMER_GROUP: camera-ingest
     networks: [iot-net]
     restart: unless-stopped
 
@@ -229,7 +232,7 @@ services:
       ALERT_ENDPOINT_URL: http://api-server:8080/api/alerts
       POSTGRES_URL: jdbc:postgresql://postgres:5432/iot_inspection
       POSTGRES_USER: iot
-      POSTGRES_PASSWORD: iot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-iot}
       API_KEY: ${API_KEY:-}
     networks: [iot-net]
     restart: unless-stopped
@@ -285,7 +288,7 @@ services:
       PG_PORT: "5432"
       PG_DB: iot_inspection
       PG_USER: iot
-      PG_PASSWORD: iot
+      PG_PASSWORD: ${POSTGRES_PASSWORD:-iot}
     ports:
       - "8088:8088"
     volumes:
@@ -328,6 +331,11 @@ services:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
       GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_UNIFIED_ALERTING_ENABLED: "true"
+      GF_ALERTING_ENABLED: "false"
+      # Contact point environment variables (optional)
+      SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
+      ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-}
     volumes:
       - grafana-data:/var/lib/grafana
       - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
