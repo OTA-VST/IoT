@@ -26,6 +26,11 @@ CREATE INDEX IF NOT EXISTS idx_ir_device_id    ON inspection_results (device_id)
 CREATE INDEX IF NOT EXISTS idx_ir_line_id      ON inspection_results (line_id);
 CREATE INDEX IF NOT EXISTS idx_ir_ts_inferred  ON inspection_results (timestamp_inferred DESC);
 CREATE INDEX IF NOT EXISTS idx_ir_result       ON inspection_results (result);
+-- Composite: review queue (most common API query pattern)
+CREATE INDEX IF NOT EXISTS idx_ir_needs_review ON inspection_results (needs_review, timestamp_inferred DESC)
+    WHERE needs_review = TRUE;
+-- Composite: per-line NG summary (used by Spark aggregation and line_stats view)
+CREATE INDEX IF NOT EXISTS idx_ir_line_result  ON inspection_results (line_id, result, timestamp_inferred DESC);
 
 -- ============================================================
 
@@ -46,6 +51,8 @@ CREATE TABLE IF NOT EXISTS inspection_alerts (
 
 CREATE INDEX IF NOT EXISTS idx_ia_line_id     ON inspection_alerts (line_id);
 CREATE INDEX IF NOT EXISTS idx_ia_created_at  ON inspection_alerts (created_at DESC);
+-- Retrain monitor polls: count recent NG records
+CREATE INDEX IF NOT EXISTS idx_ia_ng_rate     ON inspection_alerts (ng_rate, created_at DESC);
 
 -- ============================================================
 -- View: last-24h NG rate per line

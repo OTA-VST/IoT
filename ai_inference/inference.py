@@ -7,6 +7,11 @@ Pipeline:
       → EfficientNet-B0 inference
       → Kafka (ai.inspection.results)
 
+Hot reload:
+  When the weight file (MODEL_PATH) is replaced on disk, the model is
+  automatically reloaded within MODEL_RELOAD_POLL_S seconds without
+  restarting the container.  Set MODEL_RELOAD_POLL_S=0 to disable.
+
 Input message schema (JSON):
   {
     "device_id":   "line1-cam01",   // required
@@ -32,7 +37,10 @@ import base64
 import io
 import json
 import logging
+import os
 import signal
+import threading
+import time
 from datetime import datetime, timezone
 from typing import Any
 
@@ -56,6 +64,7 @@ from config import (
     KAFKA_OUTPUT_TOPIC,
     MODEL_NUM_CLASSES,
     MODEL_PATH,
+    MODEL_RELOAD_POLL_S,
 )
 from model import INFERENCE_TRANSFORM, load_model, predict
 
@@ -64,6 +73,64 @@ logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(name)s - %(message)s",
 )
 logger = logging.getLogger(__name__)
+
+
+# ---------------------------------------------------------------------------
+# Hot-reload model holder
+# ---------------------------------------------------------------------------
+
+class _ModelHolder:
+    """
+    Thread-safe container for the current model + mtime.
+
+    A background thread checks MODEL_PATH mtime every MODEL_RELOAD_POLL_S
+    seconds and reloads the model when the file changes.
+    """
+
+    def __init__(self, path: str, num_classes: int, device: torch.device) -> None:
+        self._lock = threading.Lock()
+        self._path = path
+        self._num_classes = num_classes
+        self._device = device
+        self._model = load_model(path, num_classes, device)
+        self._mtime: float = self._get_mtime()
+        logger.info("Model loaded from '%s'", path)
+
+    def _get_mtime(self) -> float:
+        try:
+            return os.path.getmtime(self._path)
+        except OSError:
+            return 0.0
+
+    def _reload(self) -> None:
+        new_mtime = self._get_mtime()
+        if new_mtime <= self._mtime:
+            return
+        try:
+            new_model = load_model(self._path, self._num_classes, self._device)
+            with self._lock:
+                self._model = new_model
+                self._mtime = new_mtime
+            logger.info("Model hot-reloaded from '%s' (mtime=%.0f)", self._path, new_mtime)
+        except Exception as exc:
+            logger.error("Hot-reload failed, keeping current model: %s", exc)
+
+    def get(self) -> torch.nn.Module:
+        with self._lock:
+            return self._model
+
+    def start_watcher(self, poll_s: float, stop_event: threading.Event) -> None:
+        """Start a daemon thread that polls for weight file changes."""
+        if poll_s <= 0:
+            return
+
+        def _watch() -> None:
+            while not stop_event.wait(poll_s):
+                self._reload()
+
+        t = threading.Thread(target=_watch, daemon=True, name="model-hot-reload")
+        t.start()
+        logger.info("Hot-reload watcher started (poll=%.0fs, path='%s')", poll_s, self._path)
 
 
 # ---------------------------------------------------------------------------
@@ -190,7 +257,9 @@ def run() -> None:
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     logger.info("Inference device: %s", device)
 
-    model = load_model(MODEL_PATH, MODEL_NUM_CLASSES, device)
+    stop_event = threading.Event()
+    holder = _ModelHolder(MODEL_PATH, MODEL_NUM_CLASSES, device)
+    holder.start_watcher(MODEL_RELOAD_POLL_S, stop_event)
 
     consumer = Consumer(
         {
@@ -220,8 +289,9 @@ def run() -> None:
 
     def _handle_shutdown(sig, _frame) -> None:
         nonlocal running
-        logger.info("Received signal %s – shutting down…", sig)
+        logger.info("Received signal %s - shutting down...", sig)
         running = False
+        stop_event.set()
 
     signal.signal(signal.SIGINT, _handle_shutdown)
     signal.signal(signal.SIGTERM, _handle_shutdown)
@@ -250,6 +320,7 @@ def run() -> None:
 
                 image = Image.open(io.BytesIO(parsed["frame_bytes"])).convert("RGB")
                 tensor = INFERENCE_TRANSFORM(image)
+                model = holder.get()
                 class_idx, confidence = predict(model, tensor, device)
                 result = _build_result(
                     device_id=parsed["device_id"],
@@ -291,6 +362,7 @@ def run() -> None:
     finally:
         consumer.close()
         producer.flush()
+        stop_event.set()
         logger.info("Shutdown complete - processed=%d, errors=%d", processed, errors)
 
 

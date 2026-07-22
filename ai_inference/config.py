@@ -22,6 +22,9 @@ MODEL_PATH: str = os.getenv(
 )
 MODEL_NUM_CLASSES: int = int(os.getenv("MODEL_NUM_CLASSES", "4"))
 
+# Hot reload: seconds between mtime checks (0 = disabled)
+MODEL_RELOAD_POLL_S: float = float(os.getenv("MODEL_RELOAD_POLL_S", "30"))
+
 # Class index → label mapping (index 0 must always be "OK")
 CLASS_NAMES: list[str] = os.getenv(
     "CLASS_NAMES", "OK,scratch,dent,stain"

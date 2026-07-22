@@ -42,6 +42,7 @@ from torch.optim.lr_scheduler import CosineAnnealingLR
 from torch.utils.data import DataLoader
 from torchvision import datasets, transforms
 
+from mlflow_logger import end_run, log_epoch, log_model, start_run
 from model import build_model
 
 logging.basicConfig(
@@ -107,6 +108,14 @@ def train(args: argparse.Namespace) -> None:
     output_path = Path(args.output)
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
+    # MLflow run
+    _run_id, _mlflow = start_run({
+        "epochs": args.epochs, "batch_size": args.batch_size,
+        "lr": args.lr, "patience": args.patience,
+        "num_classes": num_classes, "classes": ",".join(train_dataset.classes),
+    })
+
+    epoch = 1
     for epoch in range(1, args.epochs + 1):
         # ---- train ----
         model.train()
@@ -144,13 +153,14 @@ def train(args: argparse.Namespace) -> None:
                         class_correct[lbl] += 1
 
         val_acc = val_correct / val_total
+        epoch_loss = train_loss / total
         logger.info(
             "Epoch %3d/%d  train_loss=%.4f  train_acc=%.4f  val_acc=%.4f",
-            epoch, args.epochs,
-            train_loss / total,
-            train_acc,
-            val_acc,
+            epoch, args.epochs, epoch_loss, train_acc, val_acc,
         )
+        log_epoch(_mlflow, epoch, {
+            "train_loss": epoch_loss, "train_acc": train_acc, "val_acc": val_acc,
+        })
 
         if val_acc > best_val_acc:
             best_val_acc = val_acc
@@ -183,6 +193,10 @@ def train(args: argparse.Namespace) -> None:
     }
     meta_path.write_text(json.dumps(meta, indent=2, ensure_ascii=False))
     logger.info("Metadata saved -> %s", meta_path)
+
+    # ---- MLflow: log artifact + end run ----
+    log_model(_mlflow, str(output_path), {"best_val_acc": best_val_acc, "epochs_trained": epoch})
+    end_run(_mlflow)
 
 
 def _parse_args() -> argparse.Namespace:
