@@ -32,6 +32,17 @@ export interface LineStats {
   last_inspected_at: string;
 }
 
+export interface CameraStats {
+  camera_id: string;
+  line_id: string;
+  total_count: number;
+  ng_count: number;
+  ng_rate_pct: number;
+  avg_confidence: number | null;
+  needs_review_count: number;
+  last_inspected_at: string;
+}
+
 export interface Stats {
   total: number;
   ok: number;
@@ -71,6 +82,11 @@ export async function fetchStats(): Promise<Stats> {
 
 export async function fetchLineStats(): Promise<LineStats[]> {
   const { data } = await api.get<LineStats[]>("/api/stats/lines");
+  return data;
+}
+
+export async function fetchCameraStats(): Promise<CameraStats[]> {
+  const { data } = await api.get<CameraStats[]>("/api/stats/cameras");
   return data;
 }
 

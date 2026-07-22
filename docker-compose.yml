@@ -365,6 +365,63 @@ services:
     restart: unless-stopped
 
   # ────────────────────────────────────────────────────────
+  # DB Maintenance  (daily TTL + partition management)
+  # Runs once on startup and exits; use restart: on-failure to retry
+  # ────────────────────────────────────────────────────────
+  db-maintenance:
+    build:
+      context: ./db/maintenance
+      dockerfile: Dockerfile
+    container_name: db-maintenance
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: iot_inspection
+      POSTGRES_USER: iot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-iot}
+      RETENTION_MONTHS: ${RETENTION_MONTHS:-24}
+      RETENTION_DAYS: ${RETENTION_DAYS:-365}
+      PARTITIONED: ${PARTITIONED:-false}
+    networks: [iot-net]
+    restart: "no"
+
+  # ────────────────────────────────────────────────────────
+  # Edge AI Inference  (ONNX Runtime — PyTorch 不要)
+  # profile: edge  — 通常の ai-inference と排他使用
+  # Start with: docker compose --profile edge up -d
+  # 事前に export_onnx.py で .pth → .onnx に変換すること
+  # ────────────────────────────────────────────────────────
+  edge-inference:
+    build:
+      context: ./edge_inference
+      dockerfile: Dockerfile
+    container_name: edge-inference
+    profiles: [edge]
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_INPUT_TOPIC: camera.images
+      KAFKA_OUTPUT_TOPIC: ai.inspection.results
+      MODEL_PATH: /weights/model.onnx
+      MODEL_NUM_CLASSES: ${MODEL_NUM_CLASSES:-4}
+      CLASS_NAMES: ${CLASS_NAMES:-OK,scratch,dent,stain}
+      CONFIDENCE_THRESHOLD: ${CONFIDENCE_THRESHOLD:-0.70}
+      # CPU のみ: CPUExecutionProvider
+      # GPU:      CUDAExecutionProvider,CPUExecutionProvider
+      ONNX_PROVIDERS: ${ONNX_PROVIDERS:-CPUExecutionProvider}
+      API_SERVER_URL: http://api-server:8080
+      API_KEY: ${API_KEY:-}
+    volumes:
+      - ./ai_inference/weights:/weights:ro
+    networks: [iot-net]
+    restart: unless-stopped
+
+  # ────────────────────────────────────────────────────────
   # MLflow  (experiment tracking - profile: mlflow)
   # Start with: docker compose --profile mlflow up -d mlflow
   # Then set MLFLOW_TRACKING_URI=http://localhost:5000 in .env

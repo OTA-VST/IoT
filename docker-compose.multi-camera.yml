@@ -1,0 +1,71 @@
+# ============================================================
+# Multi-Camera Override
+#
+# 同一ライン上の複数カメラを追加するオーバーライドファイル。
+# 使用方法:
+#   docker compose -f docker-compose.yml -f docker-compose.multi-camera.yml up -d
+#
+# 設定:
+#   カメラ台数は環境変数で制御。各カメラに RTSP_URL と DEVICE_ID を指定する。
+#   デフォルトは正面 (cam01) + 側面 (cam02) + 背面 (cam03) の 3 台構成。
+# ============================================================
+
+services:
+
+  # ── カメラ 1: 正面（デフォルトの camera-ingest を上書き）────────
+  camera-ingest:
+    environment:
+      RTSP_URL:    ${CAM1_RTSP_URL:-rtsp://192.168.1.101:554/stream1}
+      DEVICE_ID:   ${CAM1_DEVICE_ID:-line1-cam01}
+      CAMERA_ID:   ${CAM1_CAMERA_ID:-cam01}
+      CAPTURE_INTERVAL_MS: ${CAPTURE_INTERVAL_MS:-500}
+      TRIGGER_MODE: ${TRIGGER_MODE:-timelapse}
+      KAFKA_OUTPUT_TOPIC: camera.images
+
+  # ── カメラ 2: 側面 ──────────────────────────────────────────────
+  camera-ingest-cam02:
+    build:
+      context: ./camera_ingest
+      dockerfile: Dockerfile
+    container_name: camera-ingest-cam02
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      RTSP_URL:    ${CAM2_RTSP_URL:-rtsp://192.168.1.102:554/stream1}
+      DEVICE_ID:   ${CAM2_DEVICE_ID:-line1-cam02}
+      CAMERA_ID:   ${CAM2_CAMERA_ID:-cam02}
+      CAPTURE_INTERVAL_MS: ${CAPTURE_INTERVAL_MS:-500}
+      TRIGGER_MODE: ${TRIGGER_MODE:-timelapse}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_OUTPUT_TOPIC: camera.images
+      KAFKA_TRIGGER_TOPIC: camera.trigger
+      KAFKA_CONSUMER_GROUP: camera-ingest-cam02
+    networks: [iot-net]
+    restart: unless-stopped
+
+  # ── カメラ 3: 背面 ──────────────────────────────────────────────
+  camera-ingest-cam03:
+    build:
+      context: ./camera_ingest
+      dockerfile: Dockerfile
+    container_name: camera-ingest-cam03
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      RTSP_URL:    ${CAM3_RTSP_URL:-rtsp://192.168.1.103:554/stream1}
+      DEVICE_ID:   ${CAM3_DEVICE_ID:-line1-cam03}
+      CAMERA_ID:   ${CAM3_CAMERA_ID:-cam03}
+      CAPTURE_INTERVAL_MS: ${CAPTURE_INTERVAL_MS:-500}
+      TRIGGER_MODE: ${TRIGGER_MODE:-timelapse}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_OUTPUT_TOPIC: camera.images
+      KAFKA_TRIGGER_TOPIC: camera.trigger
+      KAFKA_CONSUMER_GROUP: camera-ingest-cam03
+    networks: [iot-net]
+    restart: unless-stopped
+
+  # ── AI Inference: camera.images を全カメラ分まとめて消費 ────────
+  # ai-inference はデフォルト設定のまま変更不要
+  # （KAFKA_INPUT_TOPIC: camera.images で全カメラ分を受信）
