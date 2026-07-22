@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 import uvicorn
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from prometheus_fastapi_instrumentator import Instrumentator
 
 from config import API_HOST, API_PORT, CORS_ORIGINS
 from database import Base, engine
@@ -48,6 +49,9 @@ app.add_middleware(
 app.include_router(alerts.router)
 app.include_router(inspections.router)
 app.include_router(stats.router)
+
+# Expose /metrics endpoint for Prometheus scraping
+Instrumentator().instrument(app).expose(app, include_in_schema=False)
 
 
 @app.get("/health", tags=["health"])

@@ -10,6 +10,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth import verify_api_key
 from database import InspectionResult, get_session
+from metrics import (
+    inspection_confidence,
+    inspection_needs_review_total,
+    inspection_ng_total,
+    inspection_ok_total,
+)
 from models import InspectionIn, InspectionOut, PagedResponse
 
 router = APIRouter(prefix="/api/inspections", tags=["inspections"])
@@ -49,6 +55,25 @@ async def create_inspection(
     session.add(record)
     await session.commit()
     await session.refresh(record)
+
+    # Update Prometheus metrics
+    line_id = record.line_id
+    if record.result == "OK":
+        inspection_ok_total.labels(line_id=line_id).inc()
+    else:
+        inspection_ng_total.labels(line_id=line_id).inc()
+    inspection_confidence.observe(float(record.confidence))
+
+    # Update needs_review gauge from DB (cheap: indexed column)
+    needs_review_count = (
+        await session.execute(
+            select(func.count()).select_from(InspectionResult).where(
+                InspectionResult.needs_review == True  # noqa: E712
+            )
+        )
+    ).scalar_one()
+    inspection_needs_review_total.set(needs_review_count)
+
     return InspectionOut.model_validate(record)
 
 

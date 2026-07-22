@@ -254,6 +254,48 @@ services:
     networks: [iot-net]
     restart: unless-stopped
 
+  # ────────────────────────────────────────────────────────
+  # Prometheus  (metrics scraping)
+  # ────────────────────────────────────────────────────────
+  prometheus:
+    image: prom/prometheus:v2.52.0
+    container_name: prometheus
+    depends_on:
+      api-server:
+        condition: service_healthy
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=30d"
+      - "--web.enable-lifecycle"
+    networks: [iot-net]
+    restart: unless-stopped
+
+  # ────────────────────────────────────────────────────────
+  # Grafana  (visualization dashboard)
+  # ────────────────────────────────────────────────────────
+  grafana:
+    image: grafana/grafana:10.4.3
+    container_name: grafana
+    depends_on: [prometheus]
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    networks: [iot-net]
+    restart: unless-stopped
+
 # ============================================================
 # Volumes
 # ============================================================
@@ -264,6 +306,8 @@ volumes:
   postgres-data:
   nifi-data:
   superset-home:
+  prometheus-data:
+  grafana-data:
 
 # ============================================================
 # Network
