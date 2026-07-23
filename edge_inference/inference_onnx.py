@@ -85,7 +85,26 @@ def _load_session():
     sess = ort.InferenceSession(MODEL_PATH, providers=PROVIDERS)
     input_name = sess.get_inputs()[0].name
     logger.info("ONNX session ready  input='%s'", input_name)
+
+    # Warmup: run dummy inference to trigger JIT compilation so the first
+    # real frame is processed at full speed instead of taking 5-10× longer.
+    _warmup(sess, input_name)
+
     return sess, input_name
+
+
+def _warmup(sess, input_name: str, n: int = 5) -> None:
+    """Run n dummy forward passes to pre-compile ONNX kernels."""
+    dummy = np.zeros((1, 3, IMAGE_SIZE, IMAGE_SIZE), dtype=np.float32)
+    import time
+    t0 = time.monotonic()
+    for i in range(n):
+        sess.run(None, {input_name: dummy})
+    elapsed_ms = (time.monotonic() - t0) * 1000
+    logger.info(
+        "Warmup complete: %d passes in %.0f ms (avg %.0f ms/pass)",
+        n, elapsed_ms, elapsed_ms / n,
+    )
 
 
 def _infer(sess, input_name: str, tensor: np.ndarray) -> tuple[int, float]:

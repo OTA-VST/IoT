@@ -119,6 +119,45 @@ cameraIngest:
     limits:   { cpu: "500m", memory: "512Mi" }
 
 # ===================================================================
+# Production Lines (multi-line support)
+#
+# Each entry creates:
+#   - camera-ingest-<id>  Deployment
+#   - modbus-client-<id>  Deployment  (if modbus.enabled)
+#
+# Set lines: [] to use the single cameraIngest / modbus-client above.
+#
+# Example:
+#   lines:
+#     - id: line1
+#       rtspUrl: "rtsp://192.168.1.101:554/stream"
+#       triggerMode: timelapse
+#       modbus:
+#         host: 192.168.1.10
+#         port: 502
+#     - id: line2
+#       rtspUrl: "rtsp://192.168.1.102:554/stream"
+#       triggerMode: kafka
+#       modbus:
+#         host: 192.168.1.20
+#         port: 502
+# ===================================================================
+lines: []    # empty = single-line mode (uses cameraIngest above)
+
+modbus:
+  enabled: true
+  image: iot-modbus-client:latest
+  port: 502
+  unitId: 1
+  triggerCoilAddress: 0
+  productTypeRegister: 100
+  pollIntervalMs: 50
+  debounceMs: 500
+  resources:
+    requests: { cpu: "50m",  memory: "64Mi"  }
+    limits:   { cpu: "200m", memory: "128Mi" }
+
+# ===================================================================
 # Web UI
 # ===================================================================
 webUi:

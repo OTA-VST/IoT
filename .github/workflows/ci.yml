@@ -115,7 +115,7 @@ jobs:
             -v --tb=short
 
   # ──────────────────────────────────────────────────────────
-  # Docker Compose syntax check
+  # Docker Compose syntax check + Helm lint + OpenAPI types check
   # ──────────────────────────────────────────────────────────
   compose-check:
     name: docker-compose syntax
@@ -125,6 +125,82 @@ jobs:
 
       - name: Validate docker-compose.yml
         run: docker compose config --quiet
+
+  helm-lint:
+    name: Helm lint
+    runs-on: ubuntu-latest
+    needs: [secret-scan]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: "3.15.2"
+
+      - name: Lint Helm chart (single-line mode)
+        run: |
+          helm lint k8s/helm \
+            --set postgres.password=test \
+            --set grafana.adminPassword=test
+
+      - name: Helm template dry-run (multi-line mode)
+        run: |
+          helm template iot k8s/helm \
+            --set postgres.password=test \
+            --set grafana.adminPassword=test \
+            --set "lines[0].id=line1" \
+            --set "lines[0].rtspUrl=rtsp://cam1:554/stream" \
+            --set "lines[0].modbus.host=192.168.1.10" \
+            --set "lines[1].id=line2" \
+            --set "lines[1].rtspUrl=rtsp://cam2:554/stream" \
+            --set "lines[1].modbus.host=192.168.1.20" \
+            > /dev/null
+
+  openapi-types:
+    name: OpenAPI types check
+    runs-on: ubuntu-latest
+    needs: [secret-scan]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install openapi-typescript
+        run: npm install -g openapi-typescript@7
+
+      - name: Setup Python + start api-server
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install api-server deps
+        run: pip install -r api_server/requirements.txt
+
+      - name: Start api-server (SQLite mode)
+        run: |
+          cd api_server
+          DATABASE_URL="sqlite+aiosqlite:///./test.db" \
+          API_KEY="" \
+          uvicorn main:app --host 127.0.0.1 --port 8080 &
+          sleep 5
+          curl -sf http://127.0.0.1:8080/health
+
+      - name: Generate TypeScript types
+        run: |
+          curl -sf http://127.0.0.1:8080/openapi.json \
+            -o web_ui/src/generated/openapi.json
+          npx openapi-typescript web_ui/src/generated/openapi.json \
+            -o web_ui/src/generated/schema.ts
+
+      - name: Check generated file is not empty
+        run: |
+          lines=$(wc -l < web_ui/src/generated/schema.ts)
+          echo "Generated schema.ts: ${lines} lines"
+          [ "$lines" -gt 10 ]
 
   # ──────────────────────────────────────────────────────────
   # E2E tests (main branch only)

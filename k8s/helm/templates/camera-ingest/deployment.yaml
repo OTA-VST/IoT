@@ -1,4 +1,4 @@
-{{- if .Values.cameraIngest.enabled }}
+{{- if and .Values.cameraIngest.enabled (eq (len .Values.lines) 0) }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
