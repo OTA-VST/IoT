@@ -1,0 +1,65 @@
+{{/*
+Multi-line modbus-client deployments.
+Rendered for each entry in .Values.lines[] that has a .modbus block,
+when .Values.modbus.enabled is true.
+*/}}
+{{- if .Values.modbus.enabled }}
+{{- range .Values.lines }}
+{{- if .modbus }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $.Release.Name }}-modbus-client-{{ .id }}
+  namespace: {{ include "iot.namespace" $ }}
+  labels:
+    {{- include "iot.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: modbus-client
+    iot/line-id: {{ .id | quote }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: modbus-client-{{ .id }}
+      app.kubernetes.io/instance: {{ $.Release.Name }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: modbus-client-{{ .id }}
+        app.kubernetes.io/instance: {{ $.Release.Name }}
+        iot/line-id: {{ .id | quote }}
+    spec:
+      containers:
+        - name: modbus-client
+          image: {{ include "iot.image" (dict "image" $.Values.modbus.image "Values" $.Values) }}
+          imagePullPolicy: {{ $.Values.global.imagePullPolicy }}
+          env:
+            - name: KAFKA_BOOTSTRAP_SERVERS
+              value: "{{ $.Release.Name }}-kafka:9092"
+            - name: KAFKA_TRIGGER_TOPIC
+              value: camera.trigger
+            - name: KAFKA_STATUS_TOPIC
+              value: plc.status
+            - name: MODBUS_HOST
+              value: {{ .modbus.host | quote }}
+            - name: MODBUS_PORT
+              value: {{ .modbus.port | default $.Values.modbus.port | quote }}
+            - name: MODBUS_UNIT_ID
+              value: {{ $.Values.modbus.unitId | quote }}
+            - name: TRIGGER_COIL_ADDRESS
+              value: {{ $.Values.modbus.triggerCoilAddress | quote }}
+            - name: PRODUCT_TYPE_REGISTER
+              value: {{ $.Values.modbus.productTypeRegister | quote }}
+            - name: POLL_INTERVAL_MS
+              value: {{ $.Values.modbus.pollIntervalMs | quote }}
+            - name: DEBOUNCE_MS
+              value: {{ $.Values.modbus.debounceMs | quote }}
+            - name: DEVICE_ID
+              value: "{{ .id }}-plc01"
+            - name: LINE_ID
+              value: {{ .id | quote }}
+          resources:
+            {{- toYaml $.Values.modbus.resources | nindent 12 }}
+{{- end }}
+{{- end }}
+{{- end }}

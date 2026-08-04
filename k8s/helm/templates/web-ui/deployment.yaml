@@ -1,0 +1,96 @@
+{{- if .Values.webUi.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-web-ui
+  namespace: {{ include "iot.namespace" . }}
+  labels:
+    {{- include "iot.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.webUi.replicas }}
+  selector:
+    matchLabels:
+      {{- include "iot.selectorLabels" (dict "component" "web-ui" "Release" .Release) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "iot.selectorLabels" (dict "component" "web-ui" "Release" .Release) | nindent 8 }}
+    spec:
+      containers:
+        - name: web-ui
+          image: {{ include "iot.image" (dict "image" .Values.webUi.image "Values" .Values) }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          ports:
+            - containerPort: {{ .Values.webUi.port }}
+          resources:
+            {{- toYaml .Values.webUi.resources | nindent 12 }}
+          livenessProbe:
+            httpGet: { path: /, port: {{ .Values.webUi.port }} }
+            initialDelaySeconds: 5
+            periodSeconds: 15
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-web-ui
+  namespace: {{ include "iot.namespace" . }}
+  labels:
+    {{- include "iot.labels" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "iot.selectorLabels" (dict "component" "web-ui" "Release" .Release) | nindent 4 }}
+  ports:
+    - port: 80
+      targetPort: {{ .Values.webUi.port }}
+---
+{{- if .Values.webUi.hpa.enabled }}
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ .Release.Name }}-web-ui-hpa
+  namespace: {{ include "iot.namespace" . }}
+  labels:
+    {{- include "iot.labels" . | nindent 4 }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ .Release.Name }}-web-ui
+  minReplicas: {{ .Values.webUi.hpa.minReplicas }}
+  maxReplicas: {{ .Values.webUi.hpa.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ .Values.webUi.hpa.targetCPU }}
+{{- end }}
+---
+{{- if .Values.webUi.ingress.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ .Release.Name }}-web-ui-ingress
+  namespace: {{ include "iot.namespace" . }}
+  labels:
+    {{- include "iot.labels" . | nindent 4 }}
+spec:
+  rules:
+    - host: {{ .Values.webUi.ingress.host }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ .Release.Name }}-web-ui
+                port:
+                  number: 80
+  {{- if .Values.webUi.ingress.tls }}
+  tls:
+    - hosts: [{{ .Values.webUi.ingress.host }}]
+      secretName: {{ .Release.Name }}-web-ui-tls
+  {{- end }}
+{{- end }}
+{{- end }}

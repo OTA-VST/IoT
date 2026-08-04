@@ -1,0 +1,62 @@
+{{- if .Values.zookeeper.enabled }}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ .Release.Name }}-zookeeper
+  namespace: {{ include "iot.namespace" . }}
+  labels:
+    {{- include "iot.labels" . | nindent 4 }}
+spec:
+  serviceName: {{ .Release.Name }}-zookeeper
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "iot.selectorLabels" (dict "component" "zookeeper" "Release" .Release) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "iot.selectorLabels" (dict "component" "zookeeper" "Release" .Release) | nindent 8 }}
+    spec:
+      containers:
+        - name: zookeeper
+          image: {{ .Values.zookeeper.image }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          env:
+            - name: ALLOW_ANONYMOUS_LOGIN
+              value: "yes"
+            - name: ZOO_SERVER_ID
+              value: "1"
+          ports:
+            - containerPort: 2181
+          resources:
+            {{- toYaml .Values.zookeeper.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /bitnami/zookeeper
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        {{- if .Values.global.storageClass }}
+        storageClassName: {{ .Values.global.storageClass }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.zookeeper.storage }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-zookeeper
+  namespace: {{ include "iot.namespace" . }}
+  labels:
+    {{- include "iot.labels" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "iot.selectorLabels" (dict "component" "zookeeper" "Release" .Release) | nindent 4 }}
+  ports:
+    - port: 2181
+      targetPort: 2181
+  clusterIP: None
+{{- end }}

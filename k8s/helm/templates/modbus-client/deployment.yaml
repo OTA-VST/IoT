@@ -1,0 +1,55 @@
+{{/*
+Single modbus-client deployment — used when .Values.lines is empty.
+When .Values.lines has entries, per-line deployments are created in
+templates/lines/modbus-client.yaml instead.
+*/}}
+{{- if and .Values.modbus.enabled (eq (len .Values.lines) 0) }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-modbus-client
+  namespace: {{ include "iot.namespace" . }}
+  labels:
+    {{- include "iot.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "iot.selectorLabels" (dict "component" "modbus-client" "Release" .Release) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "iot.selectorLabels" (dict "component" "modbus-client" "Release" .Release) | nindent 8 }}
+    spec:
+      containers:
+        - name: modbus-client
+          image: {{ include "iot.image" (dict "image" .Values.modbus.image "Values" .Values) }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          env:
+            - name: KAFKA_BOOTSTRAP_SERVERS
+              value: "{{ .Release.Name }}-kafka:9092"
+            - name: KAFKA_TRIGGER_TOPIC
+              value: camera.trigger
+            - name: KAFKA_STATUS_TOPIC
+              value: plc.status
+            - name: MODBUS_HOST
+              value: "192.168.1.10"   # override with --set or values file
+            - name: MODBUS_PORT
+              value: {{ .Values.modbus.port | quote }}
+            - name: MODBUS_UNIT_ID
+              value: {{ .Values.modbus.unitId | quote }}
+            - name: TRIGGER_COIL_ADDRESS
+              value: {{ .Values.modbus.triggerCoilAddress | quote }}
+            - name: PRODUCT_TYPE_REGISTER
+              value: {{ .Values.modbus.productTypeRegister | quote }}
+            - name: POLL_INTERVAL_MS
+              value: {{ .Values.modbus.pollIntervalMs | quote }}
+            - name: DEBOUNCE_MS
+              value: {{ .Values.modbus.debounceMs | quote }}
+            - name: DEVICE_ID
+              value: line1-plc01
+            - name: LINE_ID
+              value: line1
+          resources:
+            {{- toYaml .Values.modbus.resources | nindent 12 }}
+{{- end }}

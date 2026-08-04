@@ -1,0 +1,81 @@
+{{- if .Values.aiInference.enabled }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ .Release.Name }}-weights-pvc
+  namespace: {{ include "iot.namespace" . }}
+  labels:
+    {{- include "iot.labels" . | nindent 4 }}
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- if or .Values.aiInference.weights.storageClass .Values.global.storageClass }}
+  storageClassName: {{ .Values.aiInference.weights.storageClass | default .Values.global.storageClass }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.aiInference.weights.storage }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-ai-inference
+  namespace: {{ include "iot.namespace" . }}
+  labels:
+    {{- include "iot.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.aiInference.replicas }}
+  selector:
+    matchLabels:
+      {{- include "iot.selectorLabels" (dict "component" "ai-inference" "Release" .Release) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "iot.selectorLabels" (dict "component" "ai-inference" "Release" .Release) | nindent 8 }}
+    spec:
+      containers:
+        - name: ai-inference
+          image: {{ include "iot.image" (dict "image" .Values.aiInference.image "Values" .Values) }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          env:
+            - name: KAFKA_BOOTSTRAP_SERVERS
+              value: "{{ .Release.Name }}-kafka:9092"
+            - name: API_SERVER_URL
+              value: "http://{{ .Release.Name }}-api-server:{{ .Values.apiServer.port }}"
+            - name: API_KEY
+              value: {{ .Values.apiServer.apiKey | quote }}
+            - name: MODEL_RELOAD_POLL_S
+              value: {{ .Values.aiInference.modelReloadPollSecs | quote }}
+          volumeMounts:
+            - name: weights
+              mountPath: /weights
+          resources:
+            {{- toYaml .Values.aiInference.resources | nindent 12 }}
+      volumes:
+        - name: weights
+          persistentVolumeClaim:
+            claimName: {{ .Release.Name }}-weights-pvc
+---
+{{- if .Values.aiInference.hpa.enabled }}
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ .Release.Name }}-ai-inference-hpa
+  namespace: {{ include "iot.namespace" . }}
+  labels:
+    {{- include "iot.labels" . | nindent 4 }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ .Release.Name }}-ai-inference
+  minReplicas: {{ .Values.aiInference.hpa.minReplicas }}
+  maxReplicas: {{ .Values.aiInference.hpa.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ .Values.aiInference.hpa.targetCPU }}
+{{- end }}
+{{- end }}

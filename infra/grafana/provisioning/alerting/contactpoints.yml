@@ -1,0 +1,31 @@
+# Grafana Unified Alerting - Contact Points
+# Configured via environment variables; set SLACK_WEBHOOK_URL or ALERT_EMAIL_TO.
+# If both are empty the alerts are only visible in the Grafana UI.
+apiVersion: 1
+
+contactPoints:
+  - orgId: 1
+    name: iot-ops
+    receivers:
+      # ----- Slack (disabled when SLACK_WEBHOOK_URL is empty) -----
+      - uid: slack-iot
+        type: slack
+        settings:
+          url: ${SLACK_WEBHOOK_URL:-}
+          title: |
+            [{{ .Status | toUpper }}] IoT Inspection Alert
+          text: |
+            {{ range .Alerts }}
+            *{{ .Annotations.summary }}*
+            {{ .Annotations.description }}
+            Labels: {{ range .Labels.SortedPairs }}{{ .Name }}={{ .Value }} {{ end }}
+            {{ end }}
+        disableResolveMessage: false
+
+      # ----- Email (disabled when ALERT_EMAIL_TO is empty) -----
+      - uid: email-iot
+        type: email
+        settings:
+          addresses: ${ALERT_EMAIL_TO:-noreply@example.com}
+          subject: "[IoT] {{ .Status | toUpper }}: {{ .CommonAnnotations.summary }}"
+        disableResolveMessage: false

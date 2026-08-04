@@ -1,0 +1,359 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!--
+  NiFi Template: RTSP_Camera_to_Kafka
+  Version: 1.0
+  NiFi target: 1.23+ / 2.x
+
+  Flow:
+    GenerateFlowFile (trigger every ${capture_interval_ms} ms)
+      --> UpdateAttribute  (device_id, camera_id)
+      --> ExecuteStreamCommand  (ffmpeg: RTSP -> 1 JPEG frame -> stdout)
+      --> ExecuteScript (Groovy: base64-encode content + build JSON envelope)
+      --> PublishKafka_2_6  (topic: ${kafka_output_topic})
+
+  Import:
+    NiFi UI > Operate panel > Upload Template > select this file
+    Then drag "RTSP_Camera_to_Kafka" from the template list onto the canvas.
+
+  Process-group variables (set in NiFi UI or via variables.properties):
+    rtsp_url, device_id, camera_id, capture_interval_ms,
+    jpeg_quality, kafka_bootstrap_servers, kafka_output_topic
+-->
+<template encoding-version="1.3">
+  <description>RTSP カメラから 1 フレームを取得し base64 JPEG JSON として Kafka へ送信する NiFi フロー</description>
+  <groupId>root</groupId>
+  <name>RTSP_Camera_to_Kafka</name>
+  <snippet>
+    <processGroups/>
+    <remoteProcessGroups/>
+    <inputPorts/>
+    <outputPorts/>
+    <labels/>
+    <funnels/>
+
+    <!-- ================================================================== -->
+    <!-- PROCESSORS                                                          -->
+    <!-- ================================================================== -->
+    <processors>
+
+      <!-- 1. GenerateFlowFile ─ capture trigger -->
+      <id>aa000001-0000-0000-0000-000000000000</id>
+      <parentGroupId>root</parentGroupId>
+      <position><x>0.0</x><y>0.0</y></position>
+      <config>
+        <bulletinLevel>WARN</bulletinLevel>
+        <comments>Fires every ${capture_interval_ms} ms to trigger one RTSP frame capture.</comments>
+        <concurrentlySchedulableTaskCount>1</concurrentlySchedulableTaskCount>
+        <executionNode>PRIMARY</executionNode>
+        <penaltyDuration>30 sec</penaltyDuration>
+        <properties>
+          <entry><key>File Size</key><value>0B</value></entry>
+          <entry><key>Batch Size</key><value>1</value></entry>
+          <entry><key>Data Format</key><value>Text</value></entry>
+          <entry><key>Unique FlowFiles</key><value>false</value></entry>
+          <entry><key>Custom Text</key><value></value></entry>
+          <entry><key>Character Set</key><value>UTF-8</value></entry>
+        </properties>
+        <runDurationMillis>0</runDurationMillis>
+        <schedulingPeriod>${capture_interval_ms} ms</schedulingPeriod>
+        <schedulingStrategy>TIMER_DRIVEN</schedulingStrategy>
+        <yieldDuration>1 sec</yieldDuration>
+      </config>
+      <name>GenerateFlowFile</name>
+      <relationships>
+        <autoTerminate>false</autoTerminate>
+        <name>success</name>
+      </relationships>
+      <style/>
+      <type>org.apache.nifi.processors.standard.GenerateFlowFile</type>
+
+      <!-- 2. UpdateAttribute ─ inject device/camera metadata -->
+      <id>aa000002-0000-0000-0000-000000000000</id>
+      <parentGroupId>root</parentGroupId>
+      <position><x>200.0</x><y>0.0</y></position>
+      <config>
+        <bulletinLevel>WARN</bulletinLevel>
+        <comments>Stamp device_id and camera_id onto every FlowFile.</comments>
+        <concurrentlySchedulableTaskCount>1</concurrentlySchedulableTaskCount>
+        <executionNode>ALL</executionNode>
+        <penaltyDuration>30 sec</penaltyDuration>
+        <properties>
+          <entry><key>device_id</key><value>${device_id}</value></entry>
+          <entry><key>camera_id</key><value>${camera_id}</value></entry>
+          <entry><key>Delete Attributes Expression</key><value></value></entry>
+        </properties>
+        <runDurationMillis>0</runDurationMillis>
+        <schedulingPeriod>0 sec</schedulingPeriod>
+        <schedulingStrategy>TIMER_DRIVEN</schedulingStrategy>
+        <yieldDuration>1 sec</yieldDuration>
+      </config>
+      <name>UpdateAttribute – set device/camera id</name>
+      <relationships>
+        <autoTerminate>false</autoTerminate>
+        <name>success</name>
+      </relationships>
+      <style/>
+      <type>org.apache.nifi.processors.attributes.UpdateAttribute</type>
+
+      <!-- 3. ExecuteStreamCommand ─ ffmpeg RTSP frame capture -->
+      <id>aa000003-0000-0000-0000-000000000000</id>
+      <parentGroupId>root</parentGroupId>
+      <position><x>400.0</x><y>0.0</y></position>
+      <config>
+        <bulletinLevel>WARN</bulletinLevel>
+        <comments>
+          Captures one JPEG frame from the RTSP stream via ffmpeg.
+          Output (stdout) becomes the new FlowFile content (raw JPEG bytes).
+          The original empty trigger FlowFile is auto-terminated.
+        </comments>
+        <concurrentlySchedulableTaskCount>1</concurrentlySchedulableTaskCount>
+        <executionNode>ALL</executionNode>
+        <penaltyDuration>30 sec</penaltyDuration>
+        <properties>
+          <entry><key>Command Path</key><value>ffmpeg</value></entry>
+          <entry>
+            <key>Command Arguments</key>
+            <!-- ffmpeg flags:
+                 -rtsp_transport tcp   : use TCP transport (more reliable than UDP)
+                 -i ${rtsp_url}        : RTSP source
+                 -frames:v 1           : capture exactly one frame
+                 -q:v 2                : JPEG quality (2=high, 31=low)
+                 -f image2pipe         : output as raw image stream to stdout
+                 -vcodec mjpeg         : output codec
+                 pipe:1                : write to stdout (fd 1)
+            -->
+            <value>-rtsp_transport,tcp,-i,${rtsp_url},-frames:v,1,-q:v,2,-f,image2pipe,-vcodec,mjpeg,pipe:1</value>
+          </entry>
+          <entry><key>Argument Delimiter</key><value>,</value></entry>
+          <entry><key>Working Directory</key><value></value></entry>
+          <entry><key>Output Destination Attribute</key><value></value></entry>
+          <entry><key>Max Attribute Length</key><value>256</value></entry>
+          <entry><key>Timeout</key><value>10 sec</value></entry>
+          <entry><key>Ignore STDIN</key><value>true</value></entry>
+          <entry><key>Mime Type</key><value>image/jpeg</value></entry>
+        </properties>
+        <runDurationMillis>0</runDurationMillis>
+        <schedulingPeriod>0 sec</schedulingPeriod>
+        <schedulingStrategy>TIMER_DRIVEN</schedulingStrategy>
+        <yieldDuration>1 sec</yieldDuration>
+      </config>
+      <name>ExecuteStreamCommand – ffmpeg RTSP capture</name>
+      <relationships>
+        <autoTerminate>true</autoTerminate>
+        <name>original</name>
+      </relationships>
+      <relationships>
+        <autoTerminate>false</autoTerminate>
+        <name>output stream</name>
+      </relationships>
+      <style/>
+      <type>org.apache.nifi.processors.standard.ExecuteStreamCommand</type>
+
+      <!-- 4. ExecuteScript (Groovy) ─ base64 encode + JSON envelope -->
+      <id>aa000004-0000-0000-0000-000000000000</id>
+      <parentGroupId>root</parentGroupId>
+      <position><x>600.0</x><y>0.0</y></position>
+      <config>
+        <bulletinLevel>WARN</bulletinLevel>
+        <comments>
+          Reads raw JPEG bytes from the FlowFile, base64-encodes them,
+          then writes a JSON envelope matching the ai_inference input schema.
+        </comments>
+        <concurrentlySchedulableTaskCount>1</concurrentlySchedulableTaskCount>
+        <executionNode>ALL</executionNode>
+        <penaltyDuration>30 sec</penaltyDuration>
+        <properties>
+          <entry><key>Script Engine</key><value>Groovy</value></entry>
+          <entry><key>Script File</key><value></value></entry>
+          <entry>
+            <key>Script Body</key>
+            <value><![CDATA[
+import org.apache.commons.io.IOUtils
+import org.apache.nifi.processor.io.StreamCallback
+import java.nio.charset.StandardCharsets
+import java.time.Instant
+import java.util.Base64
+
+def flowFile = session.get()
+if (!flowFile) return
+
+try {
+    flowFile = session.write(flowFile, { inputStream, outputStream ->
+        byte[] imageBytes = IOUtils.toByteArray(inputStream)
+        String b64 = Base64.getEncoder().encodeToString(imageBytes)
+        String deviceId = flowFile.getAttribute('device_id') ?: 'unknown'
+        String cameraId = flowFile.getAttribute('camera_id') ?: 'unknown'
+        String timestamp = Instant.now().toString()
+
+        // Escape any double-quotes in attribute values (safety guard)
+        deviceId = deviceId.replace('"', '\\"')
+        cameraId = cameraId.replace('"', '\\"')
+
+        String json = '{"device_id":"' + deviceId +
+                      '","camera_id":"' + cameraId +
+                      '","timestamp":"' + timestamp +
+                      '","image":"' + b64 + '"}'
+
+        outputStream.write(json.getBytes(StandardCharsets.UTF_8))
+    } as StreamCallback)
+
+    flowFile = session.putAttribute(flowFile, 'mime.type', 'application/json')
+    session.transfer(flowFile, REL_SUCCESS)
+
+} catch (Exception e) {
+    log.error('Failed to build JSON envelope', e)
+    session.transfer(flowFile, REL_FAILURE)
+}
+            ]]></value>
+          </entry>
+          <entry><key>Module Directory</key><value></value></entry>
+        </properties>
+        <runDurationMillis>0</runDurationMillis>
+        <schedulingPeriod>0 sec</schedulingPeriod>
+        <schedulingStrategy>TIMER_DRIVEN</schedulingStrategy>
+        <yieldDuration>1 sec</yieldDuration>
+      </config>
+      <name>ExecuteScript – base64 encode + JSON envelope</name>
+      <relationships>
+        <autoTerminate>true</autoTerminate>
+        <name>failure</name>
+      </relationships>
+      <relationships>
+        <autoTerminate>false</autoTerminate>
+        <name>success</name>
+      </relationships>
+      <style/>
+      <type>org.apache.nifi.processors.script.ExecuteScript</type>
+
+      <!-- 5. PublishKafka_2_6 ─ send to camera.images topic -->
+      <id>aa000005-0000-0000-0000-000000000000</id>
+      <parentGroupId>root</parentGroupId>
+      <position><x>800.0</x><y>0.0</y></position>
+      <config>
+        <bulletinLevel>WARN</bulletinLevel>
+        <comments>Publishes the JSON FlowFile to the Kafka camera.images topic.</comments>
+        <concurrentlySchedulableTaskCount>1</concurrentlySchedulableTaskCount>
+        <executionNode>ALL</executionNode>
+        <penaltyDuration>30 sec</penaltyDuration>
+        <properties>
+          <entry><key>bootstrap.servers</key><value>${kafka_bootstrap_servers}</value></entry>
+          <entry><key>Topic Name</key><value>${kafka_output_topic}</value></entry>
+          <entry><key>Message Key Field</key><value>${device_id}</value></entry>
+          <entry><key>Delivery Guarantee</key><value>GUARANTEE_REPLICATED_DELIVERY</value></entry>
+          <entry><key>Compression Type</key><value>lz4</value></entry>
+          <entry><key>Max Request Size</key><value>5 MB</value></entry>
+          <entry><key>Acknowledgment Wait Time</key><value>5 secs</value></entry>
+          <entry><key>Communications Timeout</key><value>60 secs</value></entry>
+        </properties>
+        <runDurationMillis>0</runDurationMillis>
+        <schedulingPeriod>0 sec</schedulingPeriod>
+        <schedulingStrategy>TIMER_DRIVEN</schedulingStrategy>
+        <yieldDuration>1 sec</yieldDuration>
+      </config>
+      <name>PublishKafka_2_6 – camera.images</name>
+      <relationships>
+        <autoTerminate>true</autoTerminate>
+        <name>failure</name>
+      </relationships>
+      <relationships>
+        <autoTerminate>true</autoTerminate>
+        <name>success</name>
+      </relationships>
+      <style/>
+      <type>org.apache.nifi.processors.kafka.pubsub.PublishKafka_2_6</type>
+
+    </processors>
+
+    <!-- ================================================================== -->
+    <!-- CONNECTIONS                                                         -->
+    <!-- ================================================================== -->
+    <connections>
+
+      <!-- GenerateFlowFile ──success──> UpdateAttribute -->
+      <id>cc000001-0000-0000-0000-000000000000</id>
+      <parentGroupId>root</parentGroupId>
+      <backPressureDataSizeThreshold>1 GB</backPressureDataSizeThreshold>
+      <backPressureObjectThreshold>10000</backPressureObjectThreshold>
+      <destination>
+        <groupId>root</groupId>
+        <id>aa000002-0000-0000-0000-000000000000</id>
+        <type>PROCESSOR</type>
+      </destination>
+      <flowFileExpiration>0 sec</flowFileExpiration>
+      <labelIndex>1</labelIndex>
+      <name></name>
+      <selectedRelationships>success</selectedRelationships>
+      <source>
+        <groupId>root</groupId>
+        <id>aa000001-0000-0000-0000-000000000000</id>
+        <type>PROCESSOR</type>
+      </source>
+      <zIndex>0</zIndex>
+
+      <!-- UpdateAttribute ──success──> ExecuteStreamCommand -->
+      <id>cc000002-0000-0000-0000-000000000000</id>
+      <parentGroupId>root</parentGroupId>
+      <backPressureDataSizeThreshold>1 GB</backPressureDataSizeThreshold>
+      <backPressureObjectThreshold>10000</backPressureObjectThreshold>
+      <destination>
+        <groupId>root</groupId>
+        <id>aa000003-0000-0000-0000-000000000000</id>
+        <type>PROCESSOR</type>
+      </destination>
+      <flowFileExpiration>0 sec</flowFileExpiration>
+      <labelIndex>1</labelIndex>
+      <name></name>
+      <selectedRelationships>success</selectedRelationships>
+      <source>
+        <groupId>root</groupId>
+        <id>aa000002-0000-0000-0000-000000000000</id>
+        <type>PROCESSOR</type>
+      </source>
+      <zIndex>0</zIndex>
+
+      <!-- ExecuteStreamCommand ──output stream──> ExecuteScript -->
+      <id>cc000003-0000-0000-0000-000000000000</id>
+      <parentGroupId>root</parentGroupId>
+      <backPressureDataSizeThreshold>1 GB</backPressureDataSizeThreshold>
+      <backPressureObjectThreshold>10000</backPressureObjectThreshold>
+      <destination>
+        <groupId>root</groupId>
+        <id>aa000004-0000-0000-0000-000000000000</id>
+        <type>PROCESSOR</type>
+      </destination>
+      <flowFileExpiration>0 sec</flowFileExpiration>
+      <labelIndex>1</labelIndex>
+      <name></name>
+      <selectedRelationships>output stream</selectedRelationships>
+      <source>
+        <groupId>root</groupId>
+        <id>aa000003-0000-0000-0000-000000000000</id>
+        <type>PROCESSOR</type>
+      </source>
+      <zIndex>0</zIndex>
+
+      <!-- ExecuteScript ──success──> PublishKafka_2_6 -->
+      <id>cc000004-0000-0000-0000-000000000000</id>
+      <parentGroupId>root</parentGroupId>
+      <backPressureDataSizeThreshold>1 GB</backPressureDataSizeThreshold>
+      <backPressureObjectThreshold>10000</backPressureObjectThreshold>
+      <destination>
+        <groupId>root</groupId>
+        <id>aa000005-0000-0000-0000-000000000000</id>
+        <type>PROCESSOR</type>
+      </destination>
+      <flowFileExpiration>0 sec</flowFileExpiration>
+      <labelIndex>1</labelIndex>
+      <name></name>
+      <selectedRelationships>success</selectedRelationships>
+      <source>
+        <groupId>root</groupId>
+        <id>aa000004-0000-0000-0000-000000000000</id>
+        <type>PROCESSOR</type>
+      </source>
+      <zIndex>0</zIndex>
+
+    </connections>
+  </snippet>
+  <timestamp>07/21/2026 14:00:00 UTC</timestamp>
+</template>

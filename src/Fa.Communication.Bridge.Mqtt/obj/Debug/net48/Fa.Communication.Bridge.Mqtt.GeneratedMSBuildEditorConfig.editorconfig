@@ -1,0 +1,8 @@
+is_global = true
+build_property.RootNamespace = Fa.Communication.Bridge.Mqtt
+build_property.ProjectDir = C:\Git\IoT\src\Fa.Communication.Bridge.Mqtt\
+build_property.EnableComHosting = 
+build_property.EnableGeneratedComInterfaceComImportInterop = 
+build_property.CsWinRTUseWindowsUIXamlProjections = false
+build_property.EffectiveAnalysisLevelStyle = 
+build_property.EnableCodeStyleSeverity = 

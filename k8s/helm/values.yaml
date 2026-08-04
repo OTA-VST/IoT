@@ -1,0 +1,207 @@
+# ===================================================================
+# Global settings
+# ===================================================================
+global:
+  namespace: iot-inspection
+  imageRegistry: ""      # e.g. "ghcr.io/ota-vst/" — set in production
+  imagePullPolicy: IfNotPresent
+  storageClass: ""        # "" = cluster default; set to "local-path" for k3s etc.
+
+# ===================================================================
+# PostgreSQL (single-node)
+# ===================================================================
+postgres:
+  enabled: true
+  image: postgres:15-alpine
+  database: iotdb
+  user: iot
+  password: ""            # REQUIRED — override with --set postgres.password=<pw> or a secret
+  existingSecret: ""      # Set to a Secret name whose key "postgres-password" will be used
+  storage: 10Gi
+  resources:
+    requests: { cpu: "250m", memory: "512Mi" }
+    limits:   { cpu: "1",    memory: "1Gi"   }
+
+# ===================================================================
+# Kafka + Zookeeper
+# ===================================================================
+zookeeper:
+  enabled: true
+  image: bitnami/zookeeper:3.9
+  storage: 2Gi
+  resources:
+    requests: { cpu: "100m", memory: "256Mi" }
+    limits:   { cpu: "500m", memory: "512Mi" }
+
+kafka:
+  enabled: true
+  image: bitnami/kafka:3.6
+  replicas: 1
+  storage: 5Gi
+  topics:
+    - camera.images
+    - camera.images.dlq
+    - camera.trigger
+    - inspection.results
+    - alerts.ng
+  resources:
+    requests: { cpu: "250m", memory: "512Mi" }
+    limits:   { cpu: "1",    memory: "1Gi"   }
+
+# ===================================================================
+# API Server
+# ===================================================================
+apiServer:
+  enabled: true
+  image: iot-api-server:latest
+  replicas: 1
+  port: 8080
+  apiKey: ""              # Leave empty to skip auth; override for production
+  retrainThreshold: 0.15
+  retrainWindowHours: 1
+  cors: "http://localhost:3001"
+  hpa:
+    enabled: true
+    minReplicas: 1
+    maxReplicas: 4
+    targetCPU: 70
+  resources:
+    requests: { cpu: "100m", memory: "256Mi" }
+    limits:   { cpu: "500m", memory: "512Mi" }
+  ingress:
+    enabled: false
+    host: api.inspection.local
+    tls: false
+
+# ===================================================================
+# AI Inference
+# ===================================================================
+aiInference:
+  enabled: true
+  image: iot-ai-inference:latest
+  replicas: 1
+  modelReloadPollSecs: 30
+  hpa:
+    enabled: true
+    minReplicas: 1
+    maxReplicas: 4
+    targetCPU: 80
+  resources:
+    requests: { cpu: "500m", memory: "1Gi" }
+    limits:   { cpu: "2",    memory: "2Gi" }
+  weights:
+    storageClass: ""
+    storage: 1Gi
+
+# ===================================================================
+# Spark Aggregator
+# ===================================================================
+spark:
+  enabled: true
+  image: iot-spark-aggregator:latest
+  replicas: 1
+  resources:
+    requests: { cpu: "500m", memory: "1Gi" }
+    limits:   { cpu: "2",    memory: "2Gi" }
+
+# ===================================================================
+# Camera Ingest
+# ===================================================================
+cameraIngest:
+  enabled: true
+  image: iot-camera-ingest:latest
+  replicas: 1
+  rtspUrl: "rtsp://camera:554/stream"
+  triggerMode: "timelapse"    # "timelapse" or "kafka"
+  captureIntervalSec: 5
+  resources:
+    requests: { cpu: "100m", memory: "256Mi" }
+    limits:   { cpu: "500m", memory: "512Mi" }
+
+# ===================================================================
+# Production Lines (multi-line support)
+#
+# Each entry creates:
+#   - camera-ingest-<id>  Deployment
+#   - modbus-client-<id>  Deployment  (if modbus.enabled)
+#
+# Set lines: [] to use the single cameraIngest / modbus-client above.
+#
+# Example:
+#   lines:
+#     - id: line1
+#       rtspUrl: "rtsp://192.168.1.101:554/stream"
+#       triggerMode: timelapse
+#       modbus:
+#         host: 192.168.1.10
+#         port: 502
+#     - id: line2
+#       rtspUrl: "rtsp://192.168.1.102:554/stream"
+#       triggerMode: kafka
+#       modbus:
+#         host: 192.168.1.20
+#         port: 502
+# ===================================================================
+lines: []    # empty = single-line mode (uses cameraIngest above)
+
+modbus:
+  enabled: true
+  image: iot-modbus-client:latest
+  port: 502
+  unitId: 1
+  triggerCoilAddress: 0
+  productTypeRegister: 100
+  pollIntervalMs: 50
+  debounceMs: 500
+  resources:
+    requests: { cpu: "50m",  memory: "64Mi"  }
+    limits:   { cpu: "200m", memory: "128Mi" }
+
+# ===================================================================
+# Web UI
+# ===================================================================
+webUi:
+  enabled: true
+  image: iot-web-ui:latest
+  replicas: 1
+  port: 80
+  hpa:
+    enabled: false
+    minReplicas: 1
+    maxReplicas: 2
+    targetCPU: 70
+  resources:
+    requests: { cpu: "50m",  memory: "64Mi"  }
+    limits:   { cpu: "200m", memory: "128Mi" }
+  ingress:
+    enabled: false
+    host: inspection.local
+    tls: false
+
+# ===================================================================
+# Prometheus
+# ===================================================================
+prometheus:
+  enabled: true
+  image: prom/prometheus:v2.51.2
+  storage: 5Gi
+  retention: "15d"
+  resources:
+    requests: { cpu: "100m", memory: "256Mi" }
+    limits:   { cpu: "500m", memory: "1Gi"   }
+
+# ===================================================================
+# Grafana
+# ===================================================================
+grafana:
+  enabled: true
+  image: grafana/grafana:10.4.2
+  adminPassword: "admin"   # Override for production
+  storage: 2Gi
+  resources:
+    requests: { cpu: "100m", memory: "128Mi" }
+    limits:   { cpu: "500m", memory: "512Mi" }
+  ingress:
+    enabled: false
+    host: grafana.inspection.local
+    tls: false

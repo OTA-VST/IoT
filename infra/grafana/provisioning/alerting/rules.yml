@@ -1,0 +1,179 @@
+# Grafana Unified Alerting - Alert Rules
+# Prometheus datasource uid must match infra/grafana/provisioning/datasources/prometheus.yml
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: iot-inspection-alerts
+    folder: IoT Alerts
+    interval: 1m
+    rules:
+
+      # ----------------------------------------------------------------
+      # 1. High NG Rate  (> 10% in 5-minute window)
+      # ----------------------------------------------------------------
+      - uid: ng-rate-high
+        title: High NG Rate
+        condition: threshold
+        data:
+          # Raw NG rate metric from Prometheus
+          - refId: ng
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus-iot
+            model:
+              datasource:
+                type: prometheus
+                uid: prometheus-iot
+              expr: |
+                sum(rate(inspection_ng_total[5m]))
+                / (sum(rate(inspection_ng_total[5m])) + sum(rate(inspection_ok_total[5m])) + 0.0001)
+              instant: true
+              legendFormat: ng_rate
+              refId: ng
+
+          # Threshold expression: ng_rate > 0.10
+          - refId: threshold
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              datasource:
+                type: __expr__
+                uid: __expr__
+              expression: ng
+              conditions:
+                - evaluator:
+                    params: [0.10]
+                    type: gt
+                  operator:
+                    type: and
+                  query:
+                    params: [ng]
+                  reducer:
+                    type: last
+                  type: query
+              refId: threshold
+
+        noDataState: NoData
+        execErrState: Alerting
+        for: 5m
+        annotations:
+          summary: "NG rate exceeded 10%"
+          description: >
+            Product inspection NG rate is above 10% for the last 5 minutes.
+            Immediate quality check required on the production line.
+        labels:
+          severity: critical
+          team: quality
+
+      # ----------------------------------------------------------------
+      # 2. Needs-Review backlog  (> 50 items pending)
+      # ----------------------------------------------------------------
+      - uid: needs-review-high
+        title: High Needs-Review Backlog
+        condition: threshold
+        data:
+          - refId: review
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus-iot
+            model:
+              datasource:
+                type: prometheus
+                uid: prometheus-iot
+              expr: inspection_needs_review_total
+              instant: true
+              legendFormat: needs_review
+              refId: review
+
+          - refId: threshold
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              datasource:
+                type: __expr__
+                uid: __expr__
+              expression: review
+              conditions:
+                - evaluator:
+                    params: [50]
+                    type: gt
+                  operator:
+                    type: and
+                  query:
+                    params: [review]
+                  reducer:
+                    type: last
+                  type: query
+              refId: threshold
+
+        noDataState: NoData
+        execErrState: Alerting
+        for: 2m
+        annotations:
+          summary: "Needs-review backlog > 50"
+          description: >
+            More than 50 inspection results are flagged for manual review.
+            Please process the review queue.
+        labels:
+          severity: warning
+          team: quality
+
+      # ----------------------------------------------------------------
+      # 3. API High Latency  (P95 > 500 ms)
+      # ----------------------------------------------------------------
+      - uid: api-latency-high
+        title: API High P95 Latency
+        condition: threshold
+        data:
+          - refId: latency
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus-iot
+            model:
+              datasource:
+                type: prometheus
+                uid: prometheus-iot
+              expr: |
+                histogram_quantile(0.95,
+                  rate(http_request_duration_seconds_bucket{job="iot-api-server"}[5m])
+                ) * 1000
+              instant: true
+              legendFormat: p95_ms
+              refId: latency
+
+          - refId: threshold
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              datasource:
+                type: __expr__
+                uid: __expr__
+              expression: latency
+              conditions:
+                - evaluator:
+                    params: [500]
+                    type: gt
+                  operator:
+                    type: and
+                  query:
+                    params: [latency]
+                  reducer:
+                    type: last
+                  type: query
+              refId: threshold
+
+        noDataState: NoData
+        execErrState: OK
+        for: 3m
+        annotations:
+          summary: "API P95 latency > 500 ms"
+          description: >
+            The API server P95 latency has exceeded 500 ms for 3+ minutes.
+            Check resource usage and database query performance.
+        labels:
+          severity: warning
+          team: ops

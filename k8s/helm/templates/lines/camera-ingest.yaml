@@ -1,0 +1,55 @@
+{{/*
+Multi-line camera-ingest deployments.
+Rendered once per entry in .Values.lines[].
+Each entry needs: id, rtspUrl, triggerMode (optional, default: timelapse)
+*/}}
+{{- range .Values.lines }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $.Release.Name }}-camera-ingest-{{ .id }}
+  namespace: {{ include "iot.namespace" $ }}
+  labels:
+    {{- include "iot.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: camera-ingest
+    iot/line-id: {{ .id | quote }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: camera-ingest-{{ .id }}
+      app.kubernetes.io/instance: {{ $.Release.Name }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: camera-ingest-{{ .id }}
+        app.kubernetes.io/instance: {{ $.Release.Name }}
+        iot/line-id: {{ .id | quote }}
+    spec:
+      containers:
+        - name: camera-ingest
+          image: {{ include "iot.image" (dict "image" $.Values.cameraIngest.image "Values" $.Values) }}
+          imagePullPolicy: {{ $.Values.global.imagePullPolicy }}
+          env:
+            - name: KAFKA_BOOTSTRAP_SERVERS
+              value: "{{ $.Release.Name }}-kafka:9092"
+            - name: KAFKA_OUTPUT_TOPIC
+              value: camera.images
+            - name: KAFKA_TRIGGER_TOPIC
+              value: camera.trigger
+            - name: KAFKA_CONSUMER_GROUP
+              value: "camera-ingest-{{ .id }}"
+            - name: RTSP_URL
+              value: {{ .rtspUrl | quote }}
+            - name: DEVICE_ID
+              value: "{{ .id }}-cam01"
+            - name: CAMERA_ID
+              value: cam01
+            - name: TRIGGER_MODE
+              value: {{ .triggerMode | default "timelapse" | quote }}
+            - name: CAPTURE_INTERVAL_MS
+              value: {{ $.Values.cameraIngest.captureIntervalSec | mul 1000 | quote }}
+          resources:
+            {{- toYaml $.Values.cameraIngest.resources | nindent 12 }}
+{{- end }}

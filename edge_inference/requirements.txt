@@ -1,0 +1,7 @@
+onnxruntime>=1.18.0
+# GPU/Jetson の場合は以下に置き換え:
+#   onnxruntime-gpu>=1.18.0
+numpy>=1.26.0
+Pillow>=10.3.0
+confluent-kafka>=2.4.0
+requests>=2.31.0

@@ -1,0 +1,43 @@
+{{- if .Values.spark.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-spark
+  namespace: {{ include "iot.namespace" . }}
+  labels:
+    {{- include "iot.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.spark.replicas }}
+  selector:
+    matchLabels:
+      {{- include "iot.selectorLabels" (dict "component" "spark-aggregator" "Release" .Release) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "iot.selectorLabels" (dict "component" "spark-aggregator" "Release" .Release) | nindent 8 }}
+    spec:
+      containers:
+        - name: spark-aggregator
+          image: {{ include "iot.image" (dict "image" .Values.spark.image "Values" .Values) }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          env:
+            - name: KAFKA_BOOTSTRAP_SERVERS
+              value: "{{ .Release.Name }}-kafka:9092"
+            - name: POSTGRES_HOST
+              value: "{{ .Release.Name }}-postgres"
+            - name: POSTGRES_USER
+              value: {{ .Values.postgres.user }}
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.postgres.existingSecret | default (printf "%s-postgres-secret" .Release.Name) }}
+                  key: postgres-password
+            - name: POSTGRES_DB
+              value: {{ .Values.postgres.database }}
+            - name: API_SERVER_URL
+              value: "http://{{ .Release.Name }}-api-server:{{ .Values.apiServer.port }}"
+            - name: API_KEY
+              value: {{ .Values.apiServer.apiKey | quote }}
+          resources:
+            {{- toYaml .Values.spark.resources | nindent 12 }}
+{{- end }}

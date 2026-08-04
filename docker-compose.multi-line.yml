@@ -1,0 +1,89 @@
+# ============================================================
+# Multi-line docker compose override
+#
+# Usage (run 2 lines simultaneously):
+#   docker compose -f docker-compose.yml -f docker-compose.multi-line.yml up -d
+#
+# Each additional line needs:
+#   - Its own camera-ingest instance (different DEVICE_ID / RTSP_URL)
+#   - Its own modbus-client instance (different MODBUS_HOST / LINE_ID)
+#
+# Environment variables: set LINE2_* in .env
+# ============================================================
+
+services:
+  # ── Line 2: Camera ingest ─────────────────────────────────
+  camera-ingest-line2:
+    build:
+      context: ./camera_ingest
+      dockerfile: Dockerfile
+    container_name: camera-ingest-line2
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      RTSP_URL: ${LINE2_RTSP_URL:-rtsp://192.168.1.101:554/stream1}
+      DEVICE_ID: ${LINE2_DEVICE_ID:-line2-cam01}
+      CAMERA_ID: ${LINE2_CAMERA_ID:-cam01}
+      CAPTURE_INTERVAL_MS: ${LINE2_CAPTURE_INTERVAL_MS:-500}
+      TRIGGER_MODE: ${LINE2_TRIGGER_MODE:-timelapse}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_OUTPUT_TOPIC: camera.images
+      KAFKA_TRIGGER_TOPIC: camera.trigger.line2
+      KAFKA_CONSUMER_GROUP: camera-ingest-line2
+    networks: [iot-net]
+    restart: unless-stopped
+
+  # ── Line 2: Modbus client ─────────────────────────────────
+  modbus-client-line2:
+    build:
+      context: ./modbus_client
+      dockerfile: Dockerfile
+    container_name: modbus-client-line2
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      MODBUS_HOST: ${LINE2_MODBUS_HOST:-192.168.1.11}
+      MODBUS_PORT: ${LINE2_MODBUS_PORT:-502}
+      MODBUS_UNIT_ID: ${LINE2_MODBUS_UNIT_ID:-1}
+      TRIGGER_COIL_ADDRESS: ${LINE2_TRIGGER_COIL_ADDRESS:-0}
+      PRODUCT_TYPE_REGISTER: ${LINE2_PRODUCT_TYPE_REGISTER:-100}
+      POLL_INTERVAL_MS: ${POLL_INTERVAL_MS:-50}
+      DEBOUNCE_MS: ${DEBOUNCE_MS:-500}
+      DEVICE_ID: ${LINE2_DEVICE_ID:-line2-plc01}
+      LINE_ID: ${LINE2_LINE_ID:-line2}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_TRIGGER_TOPIC: camera.trigger.line2
+      KAFKA_STATUS_TOPIC: plc.status
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks: [iot-net]
+    restart: unless-stopped
+
+  # ── Line 2: AI inference (separate consumer group) ────────
+  ai-inference-line2:
+    build:
+      context: ./ai_inference
+      dockerfile: Dockerfile
+    container_name: ai-inference-line2
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_INPUT_TOPIC: camera.images
+      KAFKA_OUTPUT_TOPIC: ai.inspection.results
+      # Different consumer group so line2 gets its own Kafka partition assignment
+      KAFKA_GROUP_ID: ai-inspection-group-line2
+      MODEL_PATH: /app/weights/efficientnet_b0_inspection.pth
+      MODEL_NUM_CLASSES: ${MODEL_NUM_CLASSES:-4}
+      CLASS_NAMES: ${CLASS_NAMES:-OK,scratch,dent,stain}
+      CONFIDENCE_THRESHOLD: ${CONFIDENCE_THRESHOLD:-0.70}
+      MODEL_RELOAD_POLL_S: ${MODEL_RELOAD_POLL_S:-30}
+      API_SERVER_URL: http://api-server:8080
+      API_KEY: ${API_KEY:-}
+    volumes:
+      - ./ai_inference/weights:/app/weights
+    networks: [iot-net]
+    restart: unless-stopped

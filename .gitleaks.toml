@@ -1,0 +1,36 @@
+# gitleaks configuration
+# Docs: https://github.com/gitleaks/gitleaks#configuration
+
+title = "IoT Inspection - gitleaks config"
+
+[extend]
+useDefault = true
+
+# ─────────────────────────────────────────────────────────────
+# Allowlists (known safe patterns - never real secrets)
+# ─────────────────────────────────────────────────────────────
+[[rules]]
+id          = "allowlist-env-example"
+description = "Placeholder values in .env.example are intentionally fake"
+path        = """(?i)\.env\.example$"""
+
+[allowlist]
+description = "Known safe placeholder values and test fixtures"
+regexes = [
+  # Explicitly fake passwords in docs / examples
+  '''change_me_in_production''',
+  '''change_me_to_a_random''',
+  '''iot-superset-dev-secret-key''',
+  # Test fixture API keys
+  '''test-api-key-12345''',
+  # Dummy JWT placeholders
+  '''<YOUR_''',
+  # Documentation examples
+  '''example\.com''',
+]
+paths = [
+  '''.env\.example''',
+  '''docs/''',
+  '''tests/''',
+  '''README\.md''',
+]
